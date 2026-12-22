@@ -78,8 +78,11 @@ export function splitFishSpeechContext(rawText, rawTagged = '', knownSpeakers = 
     }).filter(part => /[\p{L}\p{N}]/u.test(part.text));
     if (!parts.length) return { mixed: false, parts: [] };
     const normalized = normalizeFishSpeechParts(rawTagged, parts.map(part => part.text), options);
+    const annotationsRequested = typeof rawTagged === 'string' && rawTagged.trim().length > 0;
+    const trusted = !annotationsRequested || normalized.every(result => result?.accepted === true);
     return {
         mixed: true,
+        trusted,
         parts: parts.map((part, index) => ({ ...part, speech: normalized[index] })),
     };
 }

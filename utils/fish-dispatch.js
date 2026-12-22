@@ -7,8 +7,10 @@ import {
 } from './fish-core.js';
 import { normalizeFishSpeechText } from './fish-emotion.js';
 import { restoreVoiceCacheItem } from './voice-cache-client.js';
+import { createFishRequestQueue, FISH_DEFAULT_CONCURRENCY } from './fish-request-queue.js';
 
 let runtime = null;
+const fishQueue = createFishRequestQueue(FISH_DEFAULT_CONCURRENCY);
 
 /**
  * Called once by the immersive-sound bundle. Keeps cache/notification behavior
@@ -164,7 +166,7 @@ export async function initiateFishRequest(request = {}) {
     runtime.ttsNotifyStart?.('fish', 'Fish Audio');
     runtime.floatBallStateManager?.startLoading?.();
     try {
-        const result = await synthesizeFishAudio({
+        const result = await fishQueue.run(() => synthesizeFishAudio({
             text: speechText,
             apiKey: shared.savedApiKey,
             baseUrl,
@@ -174,7 +176,7 @@ export async function initiateFishRequest(request = {}) {
             signal: request.signal,
             timeoutMs: runtime.getFishTimeoutMs?.(),
             onProgress: progress => runtime.onFishProgress?.(cacheKey, progress),
-        });
+        }), { signal: request.signal });
         const audioBuffer = await result.blob.arrayBuffer();
         const audioUrl = URL.createObjectURL(result.blob);
         const item = {

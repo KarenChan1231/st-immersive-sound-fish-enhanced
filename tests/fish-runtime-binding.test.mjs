@@ -69,3 +69,10 @@ test('text-only legacy directives can recover exact original context from loaded
     // Recovery uses only the local SHA-256 message match, never an LLM call.
     assert.equal(bundle.includes('legacyContextRecovered:true'), true);
 });
+
+test('bundled Fish path rejects untrusted mixed-paragraph splits before creating requests', () => {
+    assert.ok(bundle.includes('_fishIsSplit=_fishSplitPlan?.mixed===true&&_fishSplitPlan?.trusted===true'));
+    assert.ok(bundle.includes('_fishInvalidMixed=_fishSplitPlan?.mixed===true&&_fishSplitPlan?.trusted===false'));
+    assert.ok(bundle.includes('if(_fishInvalidMixed){console.warn('));
+    assert.ok(bundle.includes('避免截断或错配角色'));
+});

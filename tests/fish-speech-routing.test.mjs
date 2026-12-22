@@ -14,6 +14,7 @@ const SECOND = '“听外头这动静，守卫绝对不是像昨晚阿泽说的�
 test('mixed paragraph yields only its two quoted utterances, never the action beats', () => {
     const result = splitFishSpeechContext(MIXED, '', ['苏遥']);
     assert.equal(result.mixed, true);
+    assert.equal(result.trusted, true);
     assert.equal(result.parts.length, 2);
     assert.deepEqual(result.parts.map(part => part.text), [FIRST, SECOND]);
     assert.equal(MIXED.slice(result.parts[0].start, result.parts[0].end), FIRST);
@@ -30,6 +31,7 @@ test('sequential Fish annotations are attached to their own speech and can be ca
     const annotated = `[angry]${FIRST.slice(1, -1)}[a restrained and hurt tone]${SECOND.slice(1, -1)}`;
     const result = splitFishSpeechContext(MIXED, annotated, ['苏遥']);
     assert.equal(result.mixed, true);
+    assert.equal(result.trusted, true);
     assert.equal(result.parts.length, 2);
     assert.equal(result.parts[0].speech.accepted, true);
     assert.equal(result.parts[1].speech.accepted, true);
@@ -41,6 +43,15 @@ test('sequential Fish annotations are attached to their own speech and can be ca
     assert.equal(stripFishExpressionTags(result.parts[0].speech.text), FIRST.slice(1, -1));
     assert.equal(stripFishExpressionTags(result.parts[1].speech.text), SECOND.slice(1, -1));
     assert.equal(result.parts[0].speech.displayText, FIRST);
+});
+
+test('unverifiable annotations never mark a mixed split as trusted', () => {
+    const result = splitFishSpeechContext(MIXED, '[very sad]只有一句被改写的话。', ['苏遥']);
+    assert.equal(result.mixed, true);
+    assert.equal(result.trusted, false);
+    assert.ok(result.parts.every(part => part.speech.accepted === false));
+    // Unannotated plain speech is a valid explicit fallback.
+    assert.equal(splitFishSpeechContext(MIXED, '', ['苏遥']).trusted, true);
 });
 
 test('rewritten, missing or borrowed annotations fall back to untouched speech in every part', () => {

@@ -33,6 +33,21 @@ export const FISH_MAX_TEXT_CHARS = 2000;
 export const FISH_CHUNK_CHARS = 1800;
 export const FISH_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 export const FISH_DEFAULT_TIMEOUT_MS = 120000;
+export const FISH_DEFAULT_CONCURRENCY = 4;
+export const FISH_DEFAULT_RATE_LIMIT_RETRIES = 2;
+
+/** 429 means the server rejected admission before synthesis; a bounded retry is safe. */
+export function fishRetryAfterMs(response, attempt = 0, baseMs = 1000, now = Date.now()) {
+    const fallback = Math.max(0, Number(baseMs) || 0) * (2 ** Math.max(0, attempt));
+    const header = String(response?.headers?.get?.('Retry-After') || '').trim();
+    let wait = fallback;
+    if (/^\d+(?:\.\d+)?$/.test(header)) wait = Math.max(wait, Number(header) * 1000);
+    else if (header) {
+        const date = Date.parse(header);
+        if (Number.isFinite(date)) wait = Math.max(wait, date - now);
+    }
+    return Math.max(0, Math.min(30000, wait));
+}
 export const FISH_SETTINGS_EVENT = 'fish-dialogue:settings-changed';
 export const FISH_GENERAL_CARD = '*';
 export const FISH_UNBOUND_MODES = Object.freeze(['default', 'tier', 'bound_only']);
@@ -742,7 +757,10 @@ export async function synthesizeFishAudio(input = {}, fetcher = globalThis.fetch
         try {
             if (input.signal?.aborted) throw abortError();
             input.onProgress?.({ phase: 'requesting', index, total: parts.length });
-            let response;
+        let response;
+        let rateLimitRetries = 0;
+        const maxRateLimitRetries = Math.min(4, Math.max(0, Math.trunc(Number(input.rateLimitRetries ?? FISH_DEFAULT_RATE_LIMIT_RETRIES))));
+        for (;;) {
             try {
                 response = await fetcher(request.url, { ...request.options, signal: controller.signal });
             } catch (error) {
@@ -751,6 +769,24 @@ export async function synthesizeFishAudio(input = {}, fetcher = globalThis.fetch
                 if (error?.name === 'AbortError') throw error;
                 throw new FishApiError('Fish 请求未能到达服务：请检查网络、VPN、HTTPS 证书及酒馆 enableCorsProxy 设置；未自动重试。', { code: 'network', cause: error });
             }
+            if (response.status !== 429 || rateLimitRetries >= maxRateLimitRetries) break;
+            // A 429 is an admission refusal, not a billed partial render. Drain
+            // its small response, then retry this same chunk with bounded backoff.
+            try { await response.text(); } catch { /* ignore rejected body */ }
+            rateLimitRetries += 1;
+            const waitMs = fishRetryAfterMs(response, rateLimitRetries - 1, input.retryBaseDelayMs ?? 1000);
+            input.onProgress?.({ phase: 'rate-limited', index, total: parts.length, attempt: rateLimitRetries, waitMs });
+            if (waitMs > 0) {
+                await new Promise((resolve, reject) => {
+                    const onTimer = () => { cleanup(); resolve(); };
+                    const onStop = () => { cleanup(); reject(input.signal?.aborted ? abortError() : new FishApiError('Fish 合成等待限流重试时超时。', { code: 'timeout' })); };
+                    const cleanup = () => { clearTimeout(timerId); controller.signal.removeEventListener('abort', onStop); };
+                    const timerId = setTimeout(onTimer, waitMs);
+                    controller.signal.addEventListener('abort', onStop, { once: true });
+                });
+            }
+            if (input.signal?.aborted) throw abortError();
+        }
             if (!response.ok) {
                 let body = null;
                 try {
