@@ -1,0 +1,33 @@
+<div class="st-is-tab-content" id="st-is-tab-tts-preview">
+    <div class="st-is-settings-section">
+        <h3>音频预览</h3>
+        <p>这里将显示最近生成或缓存的 TTS 音频列表。</p>
+        <div class="st-is-form-group st-is-form-group-full-width">
+            <label for="st-is-main-sfx-config-text">正文音效配置文本</label>
+            <textarea id="st-is-main-sfx-config-text" class="st-is-textarea" rows="8" placeholder="这里将显示最近一次正文音效生成的配置文本，支持手动编辑后重新解析。"></textarea>
+        </div>
+        <div class="st-is-cache-controls">
+            <button id="st-is-main-sfx-reparse-button" class="st-is-btn" type="button" disabled><i class="fa-solid fa-arrows-rotate"></i> 重新解析</button>
+            <button id="st-is-main-sfx-load-cache-button" class="st-is-btn" type="button" title="从磁盘读取最近保存的正文音效指令；刷新页面后会自动恢复，也可随时手动重新读取">
+                <i class="fa-solid fa-folder-open"></i> 读取最新缓存
+            </button>
+            <span id="st-is-main-sfx-config-status" style="color: var(--st-is-text-secondary);"></span>
+        </div>
+        <div id="st-is-main-sfx-issues-panel" class="st-is-main-sfx-issues-panel" style="display: none;">
+            <div class="st-is-main-sfx-issues-title">未命中配置项</div>
+            <div id="st-is-main-sfx-issues-list" class="st-is-main-sfx-issues-list"></div>
+        </div>
+        <div class="st-is-tts-preview-filter" id="st-is-tts-preview-filter" role="tablist" aria-label="音频预览分类切换">
+            <button class="st-is-tts-preview-filter-btn active" type="button" data-filter="all">全部</button>
+            <button class="st-is-tts-preview-filter-btn" type="button" data-filter="normal">普通TTS</button>
+            <button class="st-is-tts-preview-filter-btn" type="button" data-filter="narration">旁白</button>
+            <button id="st-is-tts-retry-failed-button" class="st-is-btn st-is-tts-retry-failed-btn" type="button" disabled title="只重新生成带红色感叹号的失败台词；成功和生成中的条目不会重发">
+                <i class="fa-solid fa-arrows-rotate"></i>
+                <span class="tts-retry-failed-label">刷新全部失败项</span>
+            </button>
+        </div>
+        <div id="st-is-tts-preview-list-container" class="st-is-cache-list-container">
+            <!-- TTS preview items will be dynamically inserted here -->
+        </div>
+    </div>
+</div>

@@ -1,0 +1,8 @@
+node_modules/
+*.log
+.env
+.env.*
+server-plugin/st-immersive-sound-cache/data/
+coverage/
+Thumbs.db
+.DS_Store
