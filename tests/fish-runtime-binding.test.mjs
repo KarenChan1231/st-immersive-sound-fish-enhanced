@@ -75,4 +75,5 @@ test('bundled Fish path rejects untrusted mixed-paragraph splits before creating
     assert.ok(bundle.includes('_fishInvalidMixed=_fishSplitPlan?.mixed===true&&_fishSplitPlan?.trusted===false'));
     assert.ok(bundle.includes('if(_fishInvalidMixed){console.warn('));
     assert.ok(bundle.includes('避免截断或错配角色'));
+    assert.ok(bundle.includes('_fishProtectedDialogueSpans=_fishProtectedDialogueSpans.filter((_span)=>_span.end<=o.regex_start+1||_span.start>=o.regex_end+1)'));
 });
