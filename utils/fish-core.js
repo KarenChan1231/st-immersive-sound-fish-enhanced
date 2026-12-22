@@ -255,9 +255,13 @@ export function normalizeFishBaseUrl(value) {
     if (!raw) throw new Error('请先在 Fish 设置中填写 Base URL');
     let url;
     try { url = new URL(raw); } catch { throw new Error('Fish Base URL 格式无效'); }
-    if (url.protocol !== 'https:') throw new Error('Fish Base URL 必须使用 HTTPS');
+    // 仅为本机 Fish 代理放行明文 HTTP；远端服务仍必须使用 HTTPS，避免 API Key 明文出网。
+    const localHttp = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname.toLowerCase());
+    if (url.protocol !== 'https:' && !localHttp) {
+        throw new Error('Fish Base URL 必须使用 HTTPS；HTTP 仅允许本机回环地址 127.0.0.1、localhost 或 [::1]');
+    }
     if (!url.hostname || url.username || url.password || url.search || url.hash) {
-        throw new Error('Fish Base URL 须为不含账号、查询参数或锚点的 HTTPS 服务地址');
+        throw new Error('Fish Base URL 须为不含账号、查询参数或锚点的服务地址');
     }
     const path = url.pathname.replace(/\/+$/, '').replace(/\/v1$/i, '').replace(/\/+$/, '');
     url.pathname = path + '/';
