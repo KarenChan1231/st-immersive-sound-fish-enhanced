@@ -54,7 +54,7 @@ function isSessionActive(playbackSessionId) {
     return checker(playbackSessionId);
 }
 
-function abortPendingPlayback(music, chainWrapper) {
+function abortPendingPlayback(music, chainWrapper, pendingItem = undefined) {
     try {
         if (chainWrapper && typeof chainWrapper.dispose === 'function') {
             chainWrapper.dispose();
@@ -63,8 +63,20 @@ function abortPendingPlayback(music, chainWrapper) {
         console.warn(`[st-immersive-sound] 清理未启动播放链失败: ${music?.src || 'unknown'}`, error);
     }
 
-    if (music?.src && playingList[music.src]) {
+    // 只清理仍属于本次起播的占位；旧的异步协程不能误删后来者已经新建的占位。
+    if (music?.src && playingList[music.src] && (pendingItem === undefined || playingList[music.src] === pendingItem)) {
         delete playingList[music.src];
+    }
+}
+
+function resumeMarkerAfterPending(marker, playbackToken) {
+    if (!marker) return;
+    marker.__pausedForVoiceEntry = false;
+    // SequentialAudioEngine：只解除本次协程自己的内部预暂停，不重播当前段。
+    if (typeof marker.resumePendingStart === 'function') {
+        marker.resumePendingStart(playbackToken);
+    } else {
+        marker.resume();
     }
 }
 
@@ -333,7 +345,7 @@ function getRelativeVolumeBase(musicList) {
     return maxVolume > 0 ? maxVolume : 100;
 }
 
-async function playList(currentGlobalCharIndex, musicList, marker, playbackSessionId) {
+async function playList(currentGlobalCharIndex, musicList, marker, playbackSessionId, playbackToken = null) {
     let index = 0;
     let triggeredAudio = null;
     const relativeVolumeBase = getRelativeVolumeBase(musicList);
@@ -353,7 +365,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
             )
         );
         if (__hasPendingVoice) {
-            marker.pause();
+            marker.pause(true);
             marker.__pausedForVoiceEntry = true;
             console.log(
                 `[IS-TIMING] playList 入口预暂停 marker | currentIndex=${marker.currentIndex} globalIndex=${currentGlobalCharIndex}`
@@ -412,7 +424,10 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
 
         if (!playingList.hasOwnProperty(music.src) && isMatch) {
             triggeredAudio = music;
-            playingList[music.src] = {}; // Placeholder
+            // 占位对象同时是本次起播的唯一身份。暂停/切换会清空 playingList；
+            // 每个 await 之后必须确认占位仍属于本次调用，迟到的协程才可以起播。
+            const pendingItem = {}; // Placeholder
+            playingList[music.src] = pendingItem;
 
             // 🔧 防止「首句光标跑在音频前面」：
             // 对 VOICE/SFX_WAIT 类型，光标已在 playList 入口被预暂停（见函数顶部的
@@ -444,7 +459,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
             if (__needPauseMarker) {
                 if (marker.isPlaying) {
                     // 兜底：如果不是从入口预暂停进来的（例如中途插入的 VOICE），现在补一次 pause。
-                    marker.pause();
+                    marker.pause(true);
                     __dbgMark('marker.pause()（分支内补暂停）', {
                         currentIndex: marker.currentIndex,
                         regex: music.regex,
@@ -466,6 +481,11 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
             const { useHtml5: __useHtml5 } = await shouldUseHtml5Fallback(music.url);
             __dbgMark('shouldUseHtml5Fallback 完成', { useHtml5: __useHtml5 });
 
+            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
+                abortPendingPlayback(music, null, pendingItem);
+                return triggeredAudio;
+            }
+
             // loadAudio now returns an AudioBuffer. music.url will either be a real URL
             // for static files or a cacheKey (e.g., "tts-...") for voice audio.
             // The loadAudio function handles both cases.
@@ -475,12 +495,16 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 duration: audioBuffer ? audioBuffer.duration.toFixed(3) + 's' : 'n/a',
             });
 
+            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
+                abortPendingPlayback(music, null, pendingItem);
+                return triggeredAudio;
+            }
+
             if (!__useHtml5 && !audioBuffer) {
                 console.error("[st-immersive-sound] Failed to load audio buffer for " + music.src);
-                delete playingList[music.src];
+                abortPendingPlayback(music, null, pendingItem);
                 if (__needPauseMarker) {
-                    if (marker) marker.__pausedForVoiceEntry = false;
-                    marker.resume();
+                    resumeMarkerAfterPending(marker, playbackToken);
                 }
                 continue;
             }
@@ -497,10 +521,9 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                     });
                 } catch (e) {
                     console.error(`[st-immersive-sound] html5 fallback failed for ${music.src}:`, e);
-                    delete playingList[music.src];
+                    abortPendingPlayback(music, null, pendingItem);
                     if (__needPauseMarker) {
-                        if (marker) marker.__pausedForVoiceEntry = false;
-                        marker.resume();
+                        resumeMarkerAfterPending(marker, playbackToken);
                     }
                     continue;
                 }
@@ -553,12 +576,16 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 hasOutput: !!(chainWrapper && chainWrapper.output),
             });
 
+            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
+                abortPendingPlayback(music, chainWrapper, pendingItem);
+                return triggeredAudio;
+            }
+
             if (!chainWrapper) {
                 console.error(`[st-immersive-sound] Failed to create playback chain for ${music.src}`);
-                delete playingList[music.src];
+                abortPendingPlayback(music, null, pendingItem);
                 if (__needPauseMarker) {
-                    if (marker) marker.__pausedForVoiceEntry = false;
-                    marker.resume();
+                    resumeMarkerAfterPending(marker, playbackToken);
                 }
                 continue;
             }
@@ -586,8 +613,8 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 __dbgMark('ctx.resume() 异常', { err: e && e.message });
             }
 
-            if (!isSessionActive(playbackSessionId)) {
-                abortPendingPlayback(music, chainWrapper);
+            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
+                abortPendingPlayback(music, chainWrapper, pendingItem);
                 return triggeredAudio;
             }
 
@@ -598,8 +625,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
             //       先 resume → setSpeedByDuration 走 isPlaying 分支 → startTime 被正确锚定到
             //       当前 currentIndex 与新 delay，之后光标才会与音频同步前进。
             if (__needPauseMarker) {
-                marker.__pausedForVoiceEntry = false;
-                marker.resume();
+                resumeMarkerAfterPending(marker, playbackToken);
                 __dbgMark('marker.resume()（光标已放行）', {
                     currentIndex: marker.currentIndex,
                 });
@@ -742,7 +768,8 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 }
 
                 const item = playingList[cursrc];
-                if (item && !item.source.loop) {
+                // 同一角色相邻句共用 src；旧播放器的迟到 onstop 不能清理刚接上的新播放器。
+                if (item && item.source === player && !item.source.loop) {
                   //  console.log(`[st-immersive-sound] Naturally ended sound cleanup: ${cursrc}`);
                     const endIndex = item.regex_end ?? item.regex;
                     logVoiceAlignmentDebug('END', music, marker, {
@@ -766,6 +793,15 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                     delete vibrationTimeouts[cursrc];
                     delete vibrationAnalysis[cursrc];
                     delete playingList[cursrc];
+
+                    if (
+                        marker &&
+                        typeof marker.handleSegmentEnded === 'function' &&
+                        (music.type === 'SFX_WAIT' || music.type === 'VOICE') &&
+                        item.playbackToken != null
+                    ) {
+                        marker.handleSegmentEnded(cursrc, music, item.playbackToken);
+                    }
 
                     if (
                         marker &&
@@ -913,6 +949,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 text: music.text,
                 startedAtMs: performance.now() + startLeadTime * 1000,
                 durationMs: (chainWrapper.player?.buffer?.duration ?? audioBuffer?.duration ?? 0) * 1000,
+                playbackToken,
             };
          //   console.log("playingList updated", playingList[music.src]);
         }
