@@ -164,6 +164,7 @@
 }
 .st-is-ai-msg .msg-content code {
     background: var(--st-is-bg-tertiary);
+    color: var(--st-is-text-primary);
     padding: 1px 4px;
     border-radius: 3px;
     font-size: 12px;

@@ -1,26 +1,70 @@
 <div class="st-is-tab-content" id="st-is-tab-tts-preview">
-    <div class="st-is-settings-section">
-        <h3>音频预览</h3>
-        <p>这里将显示最近生成或缓存的 TTS 音频列表。</p>
-        <div class="st-is-form-group st-is-form-group-full-width">
-            <label for="st-is-main-sfx-config-text">正文音效配置文本</label>
-            <textarea id="st-is-main-sfx-config-text" class="st-is-textarea" rows="8" placeholder="这里将显示最近一次正文音效生成的配置文本，支持手动编辑后重新解析。"></textarea>
+    <div class="st-is-settings-section st-is-collapsible-section" data-section-id="preview_main_sfx_config">
+        <div class="st-is-section-header">
+            <div class="st-is-section-header-main">
+                <h3 class="st-is-section-title"><i class="fa-solid fa-file-code"></i> 正文音效配置文本</h3>
+                <span class="st-is-section-subtitle">支持手动编辑最近一次配置并重新解析</span>
+            </div>
+            <div class="st-is-section-actions">
+                <span class="st-is-section-toggle"><i class="fa-solid fa-chevron-down st-is-section-toggle-icon"></i></span>
+            </div>
         </div>
-        <div class="st-is-cache-controls">
-            <button id="st-is-main-sfx-reparse-button" class="st-is-btn" type="button" disabled><i class="fa-solid fa-arrows-rotate"></i> 重新解析</button>
-            <span id="st-is-main-sfx-config-status" style="color: var(--st-is-text-secondary);"></span>
+        <div class="st-is-section-body">
+            <div class="st-is-form-group st-is-form-group-full-width">
+                <textarea id="st-is-main-sfx-config-text" class="st-is-textarea" rows="8" aria-label="正文音效配置文本" placeholder="这里将显示最近一次正文音效生成的配置文本，支持手动编辑后重新解析。"></textarea>
+            </div>
+            <div class="st-is-cache-controls">
+                <button id="st-is-main-sfx-reparse-button" class="st-is-btn" type="button" disabled><i class="fa-solid fa-arrows-rotate"></i> 重新解析</button>
+                <span id="st-is-main-sfx-config-status" style="color: var(--st-is-text-secondary);"></span>
+            </div>
+            <div id="st-is-main-sfx-issues-panel" class="st-is-main-sfx-issues-panel" style="display: none;">
+                <div class="st-is-main-sfx-issues-title">未命中配置项</div>
+                <div id="st-is-main-sfx-issues-list" class="st-is-main-sfx-issues-list"></div>
+            </div>
         </div>
-        <div id="st-is-main-sfx-issues-panel" class="st-is-main-sfx-issues-panel" style="display: none;">
-            <div class="st-is-main-sfx-issues-title">未命中配置项</div>
-            <div id="st-is-main-sfx-issues-list" class="st-is-main-sfx-issues-list"></div>
+    </div>
+    <div class="st-is-settings-section st-is-collapsible-section" data-section-id="preview_tts">
+        <div class="st-is-section-header">
+            <div class="st-is-section-header-main">
+                <h3 class="st-is-section-title"><i class="fa-solid fa-microphone-lines"></i> 音频预览</h3>
+                <span class="st-is-section-subtitle">最近生成或缓存的 TTS 语音与音效条目</span>
+            </div>
+            <div class="st-is-section-actions">
+                <span class="st-is-section-toggle"><i class="fa-solid fa-chevron-down st-is-section-toggle-icon"></i></span>
+            </div>
         </div>
-        <div class="st-is-tts-preview-filter" id="st-is-tts-preview-filter" role="tablist" aria-label="音频预览分类切换">
-            <button class="st-is-tts-preview-filter-btn active" type="button" data-filter="all">全部</button>
-            <button class="st-is-tts-preview-filter-btn" type="button" data-filter="normal">普通TTS</button>
-            <button class="st-is-tts-preview-filter-btn" type="button" data-filter="narration">旁白</button>
-        </div>
-        <div id="st-is-tts-preview-list-container" class="st-is-cache-list-container">
-            <!-- TTS preview items will be dynamically inserted here -->
+        <div class="st-is-section-body">
+            <div class="st-is-tts-preview-filter" id="st-is-tts-preview-filter" role="tablist" aria-label="音频预览分类切换">
+                <button class="st-is-tts-preview-filter-btn active" type="button" data-filter="all">全部</button>
+                <button class="st-is-tts-preview-filter-btn" type="button" data-filter="normal">普通TTS</button>
+                <button class="st-is-tts-preview-filter-btn" type="button" data-filter="narration">旁白</button>
+                <button class="st-is-tts-preview-filter-btn" type="button" data-filter="sfx">音效</button>
+            </div>
+            <div id="st-is-tts-preview-list-container" class="st-is-cache-list-container">
+                <!-- TTS preview items will be dynamically inserted here -->
+            </div>
+            <div id="st-is-sfx-preview-panel" class="st-is-sfx-preview-panel is-all-mode">
+                <div class="st-is-sfx-preview-divider" id="st-is-sfx-preview-heading">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> 音效
+                </div>
+                <div class="st-is-field">
+                    <input type="text" id="st-is-sfx-preview-search" class="st-is-text-input" placeholder="搜索音频名称...">
+                </div>
+                <div class="st-is-field">
+                    <label for="st-is-sfx-preview-category">分类筛选:</label>
+                    <select id="st-is-sfx-preview-category" class="st-is-select">
+                        <option value="__all__">全部分类</option>
+                        <option value="Music">音乐</option>
+                        <option value="Ambiance">环境音</option>
+                        <option value="SFX">音效</option>
+                        <option value="SFX_WAIT">等待音效</option>
+                    </select>
+                </div>
+                <div class="st-is-cache-controls">
+                    <button id="st-is-sfx-preview-refresh" class="st-is-btn" type="button"><i class="fa-solid fa-rotate"></i> 刷新列表</button>
+                </div>
+                <div id="st-is-sfx-preview-list-container" class="st-is-cache-list-container"></div>
+            </div>
         </div>
     </div>
 </div>

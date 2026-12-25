@@ -8,27 +8,52 @@
 }
 
 .st-is-tts-preview-filter-btn {
-    border: 1px solid var(--st-is-border-color);
-    background-color: var(--st-is-bg-secondary);
+    border: 1px solid color-mix(in srgb, var(--st-is-border-color) 62%, transparent);
+    background-color: color-mix(in srgb, var(--st-is-text-primary) 5.5%, transparent);
     color: var(--st-is-text-secondary);
     border-radius: 999px;
-    padding: 8px 14px;
-    font-size: 0.92rem;
+    padding: 7px 15px;
+    font-size: 0.88rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.14s ease;
 }
 
 .st-is-tts-preview-filter-btn:hover {
-    border-color: var(--st-is-accent-primary);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 48%, transparent);
+    background-color: color-mix(in srgb, var(--st-is-accent-primary) 10%, transparent);
     color: var(--st-is-text-primary);
 }
 
 .st-is-tts-preview-filter-btn.active {
     background-color: var(--st-is-accent-primary);
-    border-color: var(--st-is-accent-primary);
-    color: #fff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 80%, #ffffff);
+    color: var(--st-is-text-highlight, #fff);
+    box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--st-is-accent-primary) 45%, transparent);
+}
+
+.st-is-sfx-preview-panel {
+    margin-top: 16px;
+}
+
+.st-is-sfx-preview-panel.is-all-mode {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--st-is-border-color);
+}
+
+.st-is-sfx-preview-divider {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--st-is-text-secondary);
+    margin-bottom: 12px;
+}
+
+.st-is-sfx-preview-panel.is-all-mode .st-is-sfx-preview-divider {
+    display: flex;
 }
 
 .st-is-tts-card-list {
@@ -38,21 +63,21 @@
 }
 
 .st-is-tts-card {
-    background-color: var(--st-is-bg-primary);
-    border-radius: var(--st-is-border-radius);
-    border: 1px solid var(--st-is-border-color);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-    transition: box-shadow 0.2s, border-color 0.2s;
+    background-color: color-mix(in srgb, var(--st-is-bg-primary) 78%, transparent);
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--st-is-border-color) 62%, transparent);
+    box-shadow: 0 6px 18px -12px rgba(0, 0, 0, 0.28);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
     overflow: hidden;
 }
 
 .st-is-tts-card:hover {
-    border-color: var(--st-is-accent-primary);
-    box-shadow: var(--st-is-box-shadow);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 46%, var(--st-is-border-color));
+    box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--st-is-accent-primary) 26%, rgba(0, 0, 0, 0.35));
 }
 
 .st-is-tts-card.is-expanded {
-    border-color: var(--st-is-accent-secondary);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 62%, transparent);
 }
 
 .st-is-tts-card-header {
@@ -104,9 +129,9 @@
 
 .st-is-tts-details-content {
     padding: 16px;
-    background-color: var(--st-is-bg-secondary);
-    border-top: 1px solid var(--st-is-border-color);
-    animation: fadeIn 0.3s ease-in-out;
+    background-color: color-mix(in srgb, var(--st-is-bg-secondary) 64%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--st-is-border-color) 56%, transparent);
+    animation: fadeIn 0.24s ease-out;
 }
 
 .st-is-tts-details-grid {

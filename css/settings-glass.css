@@ -1,0 +1,1373 @@
+/* ============================================================
+ * 黑胶星盘 · 设置面板毛玻璃皮肤层 - st-immersive-sound
+ * 视觉语言严格对齐 css/lyrics-player.css
+ * 全部颜色经 color-mix() 由 --st-is-* 动态派生，无缝兼容深浅色 21+ 主题
+ * 作用域严格限定在插件自身弹窗容器内，不污染 SillyTavern 宿主样式
+ * ============================================================ */
+
+#st-immersive-sound-settings-modal {
+    /* 衍生玻璃与氛围变量 */
+    --sg-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --sg-shell-bg: color-mix(in srgb, var(--st-is-bg-primary) 88%, transparent);
+    --sg-header-bg: color-mix(in srgb, var(--st-is-bg-secondary) 74%, transparent);
+    --sg-sidebar-bg: color-mix(in srgb, var(--st-is-bg-secondary) 52%, transparent);
+    --sg-card-bg: color-mix(in srgb, var(--st-is-bg-secondary) 68%, transparent);
+    --sg-card-hover-bg: color-mix(in srgb, var(--st-is-bg-secondary) 82%, transparent);
+    --sg-subcard-bg: color-mix(in srgb, var(--st-is-bg-tertiary) 54%, transparent);
+    --sg-input-bg: color-mix(in srgb, var(--st-is-input-bg) 82%, transparent);
+    --sg-border: color-mix(in srgb, var(--st-is-border-color) 62%, transparent);
+    --sg-border-subtle: color-mix(in srgb, var(--st-is-text-primary) 9%, transparent);
+    --sg-border-accent: color-mix(in srgb, var(--st-is-accent-primary) 46%, var(--st-is-border-color));
+    --sg-accent-soft: color-mix(in srgb, var(--st-is-accent-primary) 15%, transparent);
+    --sg-accent-softer: color-mix(in srgb, var(--st-is-accent-primary) 9%, transparent);
+    --sg-glow: color-mix(in srgb, var(--st-is-accent-primary) 26%, transparent);
+    --sg-glass-chip: color-mix(in srgb, var(--st-is-text-primary) 5.5%, transparent);
+    --sg-glass-hover: color-mix(in srgb, var(--st-is-text-primary) 10%, transparent);
+    --sg-inset-rim: color-mix(in srgb, #ffffff 8%, transparent);
+    --sg-scrollbar: color-mix(in srgb, var(--st-is-text-secondary) 32%, transparent);
+    --sg-scrollbar-hover: color-mix(in srgb, var(--st-is-accent-primary) 55%, transparent);
+    --sg-radius-shell: 22px;
+    --sg-radius-card: 16px;
+    --sg-radius-sub: 12px;
+    --sg-radius-ctrl: 10px;
+
+    background: rgba(6, 8, 14, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    font-family: var(--sg-font);
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+/* --- 弹窗主体外壳 --- */
+#st-immersive-sound-settings-modal .st-is-modal-content {
+    position: relative;
+    width: min(92vw, 1240px);
+    max-width: 1240px;
+    height: min(86vh, 920px);
+    border-radius: var(--sg-radius-shell);
+    background: var(--sg-shell-bg);
+    backdrop-filter: blur(18px) saturate(1.22);
+    -webkit-backdrop-filter: blur(18px) saturate(1.22);
+    border: 1px solid var(--sg-border);
+    box-shadow:
+        0 26px 68px rgba(0, 0, 0, 0.42),
+        0 0 0 1px var(--sg-inset-rim) inset,
+        0 0 42px -24px var(--sg-glow);
+    color: var(--st-is-text-primary);
+    font-family: var(--sg-font);
+    overflow: hidden;
+    outline: none;
+}
+
+/* --- 入场/退场动画 --- */
+#st-immersive-sound-settings-modal.sg-entering {
+    animation: sg-backdrop-in 0.24s ease forwards;
+}
+
+#st-immersive-sound-settings-modal.sg-entering .st-is-modal-content {
+    animation: sg-modal-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+#st-immersive-sound-settings-modal.sg-exiting {
+    animation: sg-backdrop-out 0.2s ease forwards;
+    pointer-events: none;
+}
+
+#st-immersive-sound-settings-modal.sg-exiting .st-is-modal-content {
+    animation: sg-modal-out 0.2s cubic-bezier(0.55, 0, 1, 0.45) forwards;
+}
+
+@keyframes sg-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes sg-backdrop-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes sg-modal-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes sg-modal-out {
+    from {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+    }
+}
+
+/* --- 轻盈极光氛围裁切层 --- */
+#st-immersive-sound-settings-modal .sg-aurora-clip {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 0;
+}
+
+#st-immersive-sound-settings-modal .sg-aurora-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(64px);
+    opacity: 0.13;
+    pointer-events: none;
+    will-change: transform;
+}
+
+#st-immersive-sound-settings-modal .sg-aurora-orb-a {
+    width: 380px;
+    height: 380px;
+    top: -160px;
+    left: -120px;
+    background: radial-gradient(circle, var(--st-is-accent-primary) 0%, transparent 72%);
+    animation: sg-orb-drift-a 22s ease-in-out infinite alternate;
+}
+
+#st-immersive-sound-settings-modal .sg-aurora-orb-b {
+    width: 360px;
+    height: 360px;
+    right: -140px;
+    bottom: -150px;
+    background: radial-gradient(circle, var(--st-is-accent-secondary) 0%, transparent 72%);
+    opacity: 0.1;
+    animation: sg-orb-drift-b 26s ease-in-out infinite alternate;
+}
+
+@keyframes sg-orb-drift-a {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(68px, 42px, 0) scale(1.14); }
+}
+
+@keyframes sg-orb-drift-b {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(-58px, -40px, 0) scale(1.12); }
+}
+
+/* 确保所有交互层位于极光层之上 */
+#st-immersive-sound-settings-modal .st-is-modal-header,
+#st-immersive-sound-settings-modal .st-is-settings-layout {
+    position: relative;
+    z-index: 2;
+}
+
+/* --- 顶栏：品牌标识 + 快捷工具栏 + 关闭 --- */
+#st-immersive-sound-settings-modal .st-is-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 18px 13px 20px;
+    background: var(--sg-header-bg);
+    border-bottom: 1px solid var(--sg-border);
+    flex-shrink: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+#st-immersive-sound-settings-modal .sg-header-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    flex: 1;
+}
+
+#st-immersive-sound-settings-modal .sg-brand-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 16px;
+    color: var(--st-is-accent-primary);
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--st-is-accent-primary) 22%, transparent),
+        color-mix(in srgb, var(--st-is-accent-secondary) 10%, transparent)
+    );
+    border: 1px solid color-mix(in srgb, var(--st-is-accent-primary) 34%, transparent);
+    box-shadow: 0 4px 14px -6px var(--sg-glow), 0 0 0 1px var(--sg-inset-rim) inset;
+}
+
+#st-immersive-sound-settings-modal .sg-brand-badge i {
+    animation: sg-disc-spin 18s linear infinite;
+}
+
+@keyframes sg-disc-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+#st-immersive-sound-settings-modal .st-is-modal-header h2 {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 1.08rem;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    color: var(--st-is-text-primary);
+    line-height: 1.25;
+}
+
+#st-immersive-sound-settings-modal .sg-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--st-is-accent-primary);
+    box-shadow: 0 0 9px var(--st-is-accent-primary);
+    animation: sg-dot-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes sg-dot-pulse {
+    0%, 100% { transform: scale(1); opacity: 0.72; }
+    50% { transform: scale(1.24); opacity: 1; }
+}
+
+#st-immersive-sound-settings-modal #st-is-version-display {
+    margin-left: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--st-is-text-secondary);
+    background: var(--sg-glass-chip);
+    border: 1px solid var(--sg-border-subtle);
+    font-variant-numeric: tabular-nums;
+}
+
+#st-immersive-sound-settings-modal #st-is-version-display:empty {
+    display: none;
+}
+
+#st-immersive-sound-settings-modal #st-is-title-update-notification {
+    margin-left: 0;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--st-is-danger-primary);
+    background: color-mix(in srgb, var(--st-is-danger-primary) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--st-is-danger-primary) 34%, transparent);
+}
+
+#st-immersive-sound-settings-modal #st-is-ai-trigger {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    margin-left: 2px;
+    font-size: 0.85rem;
+    background: var(--sg-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--st-is-accent-primary) 34%, transparent);
+    color: var(--st-is-accent-primary);
+    box-shadow: none;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal #st-is-ai-trigger:hover {
+    background: var(--st-is-accent-primary);
+    border-color: var(--st-is-accent-primary);
+    color: var(--st-is-text-highlight, #ffffff);
+    transform: translateY(-1px);
+}
+
+#st-immersive-sound-settings-modal .sg-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-sidebar-header-buttons.sg-header-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--sg-glass-chip);
+    border: 1px solid var(--sg-border-subtle);
+}
+
+#st-immersive-sound-settings-modal .st-is-sidebar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 31px;
+    height: 31px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--st-is-text-secondary);
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-sidebar-btn:hover {
+    background: var(--sg-glass-hover);
+    border-color: var(--sg-border-subtle);
+    color: var(--st-is-text-primary);
+    transform: translateY(-1px);
+}
+
+#st-immersive-sound-settings-modal .st-is-sidebar-btn:active {
+    transform: translateY(0) scale(0.95);
+}
+
+#st-immersive-sound-settings-modal #stopButton:hover {
+    color: var(--st-is-danger-primary);
+    background: color-mix(in srgb, var(--st-is-danger-primary) 13%, transparent);
+    border-color: color-mix(in srgb, var(--st-is-danger-primary) 28%, transparent);
+}
+
+#st-immersive-sound-settings-modal .sg-header-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--sg-border);
+    flex-shrink: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-modal-close.sg-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid var(--sg-border-subtle);
+    background: var(--sg-glass-chip);
+    color: var(--st-is-text-secondary);
+    font-size: 1.35rem;
+    font-weight: 400;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-modal-close.sg-close-btn:hover {
+    background: color-mix(in srgb, var(--st-is-danger-primary) 15%, transparent);
+    border-color: color-mix(in srgb, var(--st-is-danger-primary) 34%, transparent);
+    color: var(--st-is-danger-primary);
+    transform: scale(1.04);
+}
+
+/* --- 主体双栏布局 --- */
+#st-immersive-sound-settings-modal .st-is-settings-layout {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* --- 左侧磨砂导航栏 --- */
+#st-immersive-sound-settings-modal .st-is-sidebar {
+    width: 224px;
+    flex-shrink: 0;
+    padding: 12px 10px 14px;
+    display: flex;
+    flex-direction: column;
+    background: var(--sg-sidebar-bg);
+    border-right: 1px solid var(--sg-border);
+    min-height: 0;
+    box-sizing: border-box;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sg-scrollbar) transparent;
+}
+
+#st-immersive-sound-settings-modal .sg-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+/* 当某分组下所有链接都被隐藏时，自动隐藏空分组标题 */
+#st-immersive-sound-settings-modal .sg-nav-group:not(:has(.st-is-nav-link:not([style*="display: none"]))) {
+    display: none;
+}
+
+#st-immersive-sound-settings-modal .sg-nav-group-label {
+    padding: 2px 12px 4px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    text-transform: uppercase;
+    color: var(--st-is-text-secondary);
+    opacity: 0.64;
+    user-select: none;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px 8px 14px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    color: var(--st-is-text-secondary);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 500;
+    line-height: 1.25;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease, transform 0.14s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link i {
+    width: 16px;
+    text-align: center;
+    font-size: 0.84rem;
+    opacity: 0.78;
+    flex-shrink: 0;
+    transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link > span:not(.st-is-update-indicator) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link:hover {
+    background: var(--sg-glass-chip);
+    color: var(--st-is-text-primary);
+    border-color: var(--sg-border-subtle);
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link:hover i {
+    opacity: 1;
+    transform: translateX(1px);
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link.active {
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--st-is-accent-primary) 22%, transparent),
+        color-mix(in srgb, var(--st-is-accent-secondary) 11%, transparent)
+    );
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 42%, transparent);
+    color: var(--st-is-text-primary);
+    font-weight: 600;
+    box-shadow: 0 4px 16px -8px var(--sg-glow), 0 0 0 1px var(--sg-inset-rim) inset;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link.active::before {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 16px;
+    border-radius: 99px;
+    background: var(--st-is-accent-primary);
+    box-shadow: 0 0 8px var(--st-is-accent-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-nav-link.active i {
+    color: var(--st-is-accent-primary);
+    opacity: 1;
+}
+
+#st-immersive-sound-settings-modal .st-is-update-indicator {
+    margin-left: auto;
+    width: 7px;
+    height: 7px;
+    background: #ff4d4f;
+    box-shadow: 0 0 8px #ff4d4f;
+    flex-shrink: 0;
+}
+
+/* --- 右侧内容滚动区 --- */
+#st-immersive-sound-settings-modal .st-is-content {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 20px 24px 28px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sg-scrollbar) transparent;
+}
+
+/* 统一精致细滚动条 */
+#st-immersive-sound-settings-modal .st-is-nav::-webkit-scrollbar,
+#st-immersive-sound-settings-modal .st-is-content::-webkit-scrollbar,
+#st-immersive-sound-settings-modal .st-is-preset-entries-container::-webkit-scrollbar,
+#st-immersive-sound-settings-modal .st-is-playing-list-container::-webkit-scrollbar,
+#st-immersive-sound-settings-modal .st-is-progress-log::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav::-webkit-scrollbar-track,
+#st-immersive-sound-settings-modal .st-is-content::-webkit-scrollbar-track,
+#st-immersive-sound-settings-modal .st-is-preset-entries-container::-webkit-scrollbar-track,
+#st-immersive-sound-settings-modal .st-is-playing-list-container::-webkit-scrollbar-track,
+#st-immersive-sound-settings-modal .st-is-progress-log::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav::-webkit-scrollbar-thumb,
+#st-immersive-sound-settings-modal .st-is-content::-webkit-scrollbar-thumb,
+#st-immersive-sound-settings-modal .st-is-preset-entries-container::-webkit-scrollbar-thumb,
+#st-immersive-sound-settings-modal .st-is-playing-list-container::-webkit-scrollbar-thumb,
+#st-immersive-sound-settings-modal .st-is-progress-log::-webkit-scrollbar-thumb {
+    background: var(--sg-scrollbar);
+    border-radius: 999px;
+}
+
+#st-immersive-sound-settings-modal .st-is-nav::-webkit-scrollbar-thumb:hover,
+#st-immersive-sound-settings-modal .st-is-content::-webkit-scrollbar-thumb:hover {
+    background: var(--sg-scrollbar-hover);
+}
+
+/* 页签切换淡入微移 */
+#st-immersive-sound-settings-modal .st-is-tab-content.active {
+    animation: sg-tab-fade 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sg-tab-fade {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* --- 玻璃层级卡片与可折叠模块 --- */
+/* 注意：不设 overflow: hidden，确保内部预设收纳盒浮层可自由溢出不被裁切 */
+#st-immersive-sound-settings-modal .st-is-settings-section {
+    background: var(--sg-card-bg);
+    border: 1px solid var(--sg-border);
+    border-radius: var(--sg-radius-card);
+    padding: 20px 22px;
+    margin-bottom: 16px;
+    box-shadow:
+        0 8px 26px -14px rgba(0, 0, 0, 0.28),
+        0 0 0 1px var(--sg-inset-rim) inset;
+    transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-settings-section:hover {
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 26%, var(--sg-border));
+}
+
+#st-immersive-sound-settings-modal .st-is-settings-section:last-child {
+    margin-bottom: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section {
+    border: 1px solid var(--sg-border);
+    padding: 16px 20px;
+    margin-bottom: 15px;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed {
+    padding: 13px 20px;
+    background: color-mix(in srgb, var(--st-is-bg-secondary) 50%, transparent);
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed:hover {
+    background: var(--sg-card-bg);
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header {
+    border-bottom: 1px solid var(--sg-border-subtle);
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header .st-is-section-title,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h3,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h4 {
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    gap: 10px;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header .st-is-section-title i,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h3 i,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h4 i {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: var(--st-is-accent-primary);
+    background: var(--sg-accent-soft);
+    border: 1px solid color-mix(in srgb, var(--st-is-accent-primary) 26%, transparent);
+    flex-shrink: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-section-subtitle {
+    font-size: 0.76rem;
+    color: var(--st-is-text-secondary);
+    opacity: 0.82;
+}
+
+#st-immersive-sound-settings-modal .st-is-section-toggle {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: var(--sg-glass-chip);
+    border: 1px solid var(--sg-border-subtle);
+    color: var(--st-is-text-secondary);
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header:hover .st-is-section-toggle {
+    background: var(--sg-accent-soft);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 34%, transparent);
+    color: var(--st-is-accent-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-sub {
+    background: var(--sg-subcard-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: var(--sg-radius-sub);
+    padding: 12px 15px;
+    margin: 12px 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-tab-content h3 {
+    font-size: 1.08rem;
+    border-bottom-color: var(--sg-border-subtle);
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+}
+
+#st-immersive-sound-settings-modal .st-is-tab-content h4 {
+    font-size: 0.96rem;
+    color: var(--st-is-text-secondary);
+    margin-top: 18px;
+    margin-bottom: 12px;
+}
+
+#st-immersive-sound-settings-modal .st-is-hr {
+    border-top-color: var(--sg-border-subtle);
+    margin: 18px 0;
+}
+
+/* --- 表单行与网格 --- */
+#st-immersive-sound-settings-modal .st-is-field,
+#st-immersive-sound-settings-modal .st-is-field-col {
+    margin-bottom: 14px;
+    gap: 14px;
+}
+
+#st-immersive-sound-settings-modal .st-is-field:last-child,
+#st-immersive-sound-settings-modal .st-is-field-col:last-child {
+    margin-bottom: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-field label,
+#st-immersive-sound-settings-modal .st-is-field-col label {
+    font-size: 0.9rem;
+    color: var(--st-is-text-primary);
+    line-height: 1.4;
+}
+
+#st-immersive-sound-settings-modal .st-is-grid {
+    gap: 14px 20px;
+}
+
+/* --- 精致 Toggle 开关 --- */
+#st-immersive-sound-settings-modal .st-is-toggle {
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-toggle .st-is-slider {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--st-is-text-primary) 14%, var(--st-is-bg-tertiary));
+    border: 1px solid var(--sg-border-subtle);
+    box-sizing: border-box;
+    transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-toggle .st-is-slider:before {
+    width: 18px;
+    height: 18px;
+    left: 2px;
+    bottom: 2px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.26);
+    transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-toggle input:checked + .st-is-slider {
+    background: var(--st-is-accent-primary);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 80%, #ffffff);
+    box-shadow: 0 0 12px -2px var(--sg-glow);
+}
+
+#st-immersive-sound-settings-modal .st-is-toggle input:checked + .st-is-slider:before {
+    transform: translateX(20px);
+}
+
+/* --- 纤细星盘滑块与等宽数值框 --- */
+#st-immersive-sound-settings-modal .st-is-range-container {
+    gap: 10px;
+    flex: 0 1 320px;
+    width: 320px;
+    max-width: 58%;
+}
+
+#st-immersive-sound-settings-modal .st-is-grid .st-is-field > .st-is-range-container {
+    flex: 0 0 58%;
+    width: 58%;
+    max-width: 280px;
+}
+
+#st-immersive-sound-settings-modal .st-is-range-slider {
+    height: 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--st-is-text-primary) 18%, var(--st-is-bg-tertiary));
+    border: none;
+    transition: background-color 0.2s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-range-slider::-webkit-slider-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f5f7fa;
+    border: 2px solid var(--st-is-accent-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34), 0 0 10px var(--sg-glow);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-range-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #f5f7fa;
+    border: 2px solid var(--st-is-accent-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34), 0 0 10px var(--sg-glow);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-range-slider:hover::-webkit-slider-thumb {
+    background: #ffffff;
+    transform: scale(1.18);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 0 14px var(--st-is-accent-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-range-slider:hover::-moz-range-thumb {
+    background: #ffffff;
+    transform: scale(1.18);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), 0 0 14px var(--st-is-accent-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-range-input {
+    width: 66px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: var(--sg-input-bg);
+    border: 1px solid var(--sg-border);
+    color: var(--st-is-input-text);
+    font-size: 0.84rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-range-input:focus {
+    outline: none;
+    border-color: var(--sg-border-accent);
+    box-shadow: 0 0 0 3px var(--sg-accent-softer);
+}
+
+/* --- 输入框 / 文本域 / 下拉选择框 --- */
+#st-immersive-sound-settings-modal .st-is-select,
+#st-immersive-sound-settings-modal .st-is-textarea,
+#st-immersive-sound-settings-modal .st-is-text-input,
+#st-immersive-sound-settings-modal #ac-search-input {
+    background: var(--sg-input-bg);
+    border: 1px solid var(--sg-border);
+    color: var(--st-is-input-text);
+    border-radius: var(--sg-radius-ctrl);
+    padding: 8px 12px;
+    font-family: var(--sg-font);
+    font-size: 0.88rem;
+    line-height: 1.45;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    box-sizing: border-box;
+}
+
+#st-immersive-sound-settings-modal .st-is-select {
+    min-height: 36px;
+    padding-right: 34px;
+    color: var(--st-is-dropdown-text);
+    background-color: color-mix(in srgb, var(--st-is-dropdown-bg) 88%, transparent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 14px 14px;
+    border-color: color-mix(in srgb, var(--st-is-border-color) 85%, var(--st-is-text-secondary));
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+#st-immersive-sound-settings-modal .st-is-field > .st-is-select {
+    flex: 0 1 320px;
+    width: 320px;
+    max-width: 58%;
+    min-width: 170px;
+}
+
+#st-immersive-sound-settings-modal .st-is-cache-controls {
+    align-items: center;
+    margin-top: 12px;
+    margin-bottom: 16px;
+}
+
+#st-immersive-sound-settings-modal .st-is-select option,
+#st-immersive-sound-settings-modal .st-is-select optgroup {
+    background-color: var(--st-is-dropdown-list-bg);
+    color: var(--st-is-dropdown-text);
+}
+
+#st-immersive-sound-settings-modal .st-is-select:hover,
+#st-immersive-sound-settings-modal .st-is-textarea:hover,
+#st-immersive-sound-settings-modal .st-is-text-input:hover,
+#st-immersive-sound-settings-modal #ac-search-input:hover {
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 34%, var(--st-is-border-color));
+}
+
+#st-immersive-sound-settings-modal .st-is-select:focus,
+#st-immersive-sound-settings-modal .st-is-textarea:focus,
+#st-immersive-sound-settings-modal .st-is-text-input:focus,
+#st-immersive-sound-settings-modal #ac-search-input:focus {
+    outline: none;
+    border-color: var(--st-is-accent-primary);
+    box-shadow: 0 0 0 3px var(--sg-accent-soft);
+}
+
+#st-immersive-sound-settings-modal .st-is-textarea {
+    padding: 10px 12px;
+    border-radius: 12px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sg-scrollbar) transparent;
+}
+
+/* 颜色选择器圆形微章 */
+#st-immersive-sound-settings-modal .st-is-color-picker {
+    width: 36px;
+    height: 36px;
+    padding: 2px;
+    border-radius: 50%;
+    transition: transform 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-color-picker:hover {
+    transform: scale(1.08);
+}
+
+#st-immersive-sound-settings-modal .st-is-color-picker::-webkit-color-swatch {
+    border-radius: 50%;
+    border: 2px solid var(--sg-border);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+#st-immersive-sound-settings-modal .st-is-color-picker::-moz-color-swatch {
+    border-radius: 50%;
+    border: 2px solid var(--sg-border);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+/* --- 按钮系统 --- */
+#st-immersive-sound-settings-modal .st-is-btn,
+#st-immersive-sound-settings-modal .st-is-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--sg-glass-chip);
+    border: 1px solid var(--sg-border);
+    color: var(--st-is-text-primary);
+    padding: 8px 15px;
+    border-radius: var(--sg-radius-ctrl);
+    font-family: var(--sg-font);
+    font-size: 0.87rem;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.14s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-icon-btn {
+    padding: 8px 10px;
+    min-width: 34px;
+    min-height: 34px;
+    line-height: 1;
+}
+
+#st-immersive-sound-settings-modal .st-is-btn:hover:not(:disabled),
+#st-immersive-sound-settings-modal .st-is-icon-btn:hover:not(:disabled) {
+    background: var(--sg-accent-soft);
+    border-color: var(--sg-border-accent);
+    color: var(--st-is-text-primary);
+    box-shadow: 0 4px 14px -8px var(--sg-glow);
+    transform: translateY(-1px);
+}
+
+#st-immersive-sound-settings-modal .st-is-btn:active:not(:disabled),
+#st-immersive-sound-settings-modal .st-is-icon-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+}
+
+#st-immersive-sound-settings-modal .st-is-btn:disabled,
+#st-immersive-sound-settings-modal .st-is-icon-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+#st-immersive-sound-settings-modal .st-is-btn-primary {
+    background: var(--st-is-accent-primary) !important;
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 82%, #ffffff) !important;
+    color: var(--st-is-text-highlight, #ffffff) !important;
+    font-weight: 600;
+    box-shadow: 0 6px 18px -8px var(--sg-glow);
+}
+
+#st-immersive-sound-settings-modal .st-is-btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+    box-shadow: 0 8px 22px -6px var(--sg-glow);
+}
+
+#st-immersive-sound-settings-modal .st-is-btn.danger,
+#st-immersive-sound-settings-modal .st-is-icon-btn.danger {
+    background: color-mix(in srgb, var(--st-is-danger-primary) 14%, transparent);
+    border-color: color-mix(in srgb, var(--st-is-danger-primary) 38%, transparent);
+    color: var(--st-is-danger-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-btn.danger:hover:not(:disabled),
+#st-immersive-sound-settings-modal .st-is-icon-btn.danger:hover:not(:disabled) {
+    background: var(--st-is-danger-primary);
+    border-color: var(--st-is-danger-primary);
+    color: var(--st-is-danger-text, #ffffff);
+}
+
+/* --- 渠道切换胶囊组与请求类型卡片 --- */
+#st-immersive-sound-settings-modal .st-is-channel-toggle-group {
+    background: var(--sg-glass-chip);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: 11px;
+    padding: 3px;
+}
+
+#st-immersive-sound-settings-modal .st-is-channel-btn {
+    border-radius: 8px !important;
+    border-color: transparent !important;
+    background: transparent !important;
+}
+
+#st-immersive-sound-settings-modal .st-is-channel-btn.active {
+    background: var(--st-is-accent-primary) !important;
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 75%, #ffffff) !important;
+    color: var(--st-is-text-highlight, #ffffff) !important;
+    box-shadow: 0 3px 12px -4px var(--sg-glow);
+}
+
+#st-immersive-sound-settings-modal .st-is-request-card {
+    background: var(--sg-subcard-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: 13px;
+    padding: 15px 16px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.16s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-request-card:hover {
+    border-color: var(--sg-border-accent);
+    box-shadow: 0 8px 20px -12px var(--sg-glow);
+    transform: translateY(-1px);
+}
+
+#st-immersive-sound-settings-modal .st-is-request-card-header {
+    border-bottom-color: var(--sg-border-subtle);
+    font-size: 0.94rem;
+}
+
+/* --- 缓存管理 / 进度条 / 正则条目 / 播放列表 / 提示框 --- */
+#st-immersive-sound-settings-modal .st-is-progress-container,
+#st-immersive-sound-settings-modal .st-is-vertex-cred-info,
+#st-immersive-sound-settings-modal .st-is-preset-entries-container,
+#st-immersive-sound-settings-modal .st-is-playing-list-container {
+    background: var(--sg-subcard-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: 12px;
+}
+
+#st-immersive-sound-settings-modal .st-is-progress-log {
+    background: var(--sg-input-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-radius: 9px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+#st-immersive-sound-settings-modal .st-is-main-sfx-issues-panel {
+    border-radius: 12px;
+    border-color: color-mix(in srgb, var(--st-is-danger-primary) 34%, transparent);
+    background: color-mix(in srgb, var(--st-is-danger-primary) 8%, transparent);
+}
+
+#st-immersive-sound-settings-modal .st-is-main-sfx-issue-item {
+    border-radius: 9px;
+    background: var(--sg-card-bg);
+    border-color: color-mix(in srgb, var(--st-is-danger-primary) 24%, transparent);
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+#st-immersive-sound-settings-modal .audio-item {
+    border-radius: 10px;
+    margin-bottom: 6px;
+    border: 1px solid var(--sg-border-subtle);
+    border-left-width: 3px;
+    background: var(--sg-glass-chip);
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+#st-immersive-sound-settings-modal .audio-item:nth-child(even) {
+    background: color-mix(in srgb, var(--st-is-text-primary) 3%, transparent);
+}
+
+#st-immersive-sound-settings-modal .audio-item:hover {
+    background: var(--sg-glass-hover);
+}
+
+#st-immersive-sound-settings-modal .audio-item.status-cached {
+    border-left-color: var(--st-is-success-primary);
+}
+
+#st-immersive-sound-settings-modal .audio-item-actions .action-button {
+    border-radius: 8px;
+}
+
+#st-immersive-sound-settings-modal .st-is-preset-entry {
+    background: var(--sg-card-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-left-width: 3px;
+    border-radius: 10px;
+    transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-preset-entry:hover {
+    border-color: var(--sg-border-accent);
+    background: var(--sg-card-hover-bg);
+}
+
+#st-immersive-sound-settings-modal .st-is-playing-item {
+    background: var(--sg-card-bg);
+    border: 1px solid var(--sg-border-subtle);
+    border-left: 3px solid var(--st-is-accent-primary);
+    border-radius: 10px;
+}
+
+#st-immersive-sound-settings-modal .st-is-warning-message {
+    border-radius: 12px;
+    border-color: color-mix(in srgb, var(--st-is-warning-primary) 36%, transparent);
+    background: color-mix(in srgb, var(--st-is-warning-bg) 82%, transparent);
+}
+
+/* --- 关于页玻璃卡片 --- */
+#st-immersive-sound-settings-modal .st-is-about-links {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    max-width: 520px;
+    gap: 14px;
+}
+
+#st-immersive-sound-settings-modal .st-is-about-link {
+    border-radius: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.36);
+}
+
+/* --- 疗愈中心内部卡片圆角协同 --- */
+#st-is-tab-sleep-aid .sa-evidence-card {
+    background: var(--sg-subcard-bg);
+    border-color: var(--sg-border-subtle);
+    border-radius: 14px;
+}
+
+#st-is-tab-sleep-aid .sa-hero-badge {
+    background: var(--sg-accent-soft);
+    border-color: color-mix(in srgb, var(--st-is-accent-primary) 30%, transparent);
+}
+
+/* --- 挂载到 body 的配套弹窗同步玻璃化 --- */
+.st-is-entry-edit-modal-backdrop {
+    background-color: rgba(6, 8, 14, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+.st-is-entry-edit-modal {
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--st-is-bg-primary) 92%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid color-mix(in srgb, var(--st-is-border-color) 68%, transparent);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.st-is-entry-edit-modal-header,
+.st-is-entry-edit-modal-footer {
+    background: color-mix(in srgb, var(--st-is-bg-secondary) 78%, transparent);
+    border-color: color-mix(in srgb, var(--st-is-border-color) 50%, transparent);
+}
+
+.st-is-entry-edit-modal-header {
+    border-bottom: 1px solid color-mix(in srgb, var(--st-is-border-color) 50%, transparent);
+}
+
+.st-is-entry-edit-modal-footer {
+    border-top: 1px solid color-mix(in srgb, var(--st-is-border-color) 50%, transparent);
+}
+
+.st-is-action-bubble-overlay {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.st-is-action-bubble {
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--st-is-bg-primary) 90%, transparent);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid color-mix(in srgb, var(--st-is-border-color) 65%, transparent);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.42);
+}
+
+.st-is-action-bubble-button {
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--st-is-bg-secondary) 74%, transparent);
+}
+
+/* --- 移动端及窄屏适配 --- */
+@media (max-width: 768px) {
+    #st-immersive-sound-settings-modal {
+        padding: 8px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-modal-content {
+        width: 100%;
+        max-width: 100%;
+        height: 90vh;
+        border-radius: 18px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-modal-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        padding: 10px 12px;
+        gap: 8px 10px;
+    }
+
+    #st-immersive-sound-settings-modal .sg-header-left {
+        grid-column: 1;
+        grid-row: 1;
+        gap: 8px;
+    }
+
+    #st-immersive-sound-settings-modal .sg-brand-badge {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        font-size: 14px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-modal-header h2 {
+        font-size: 0.98rem;
+        gap: 6px;
+    }
+
+    #st-immersive-sound-settings-modal .sg-header-right {
+        display: contents;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-modal-close.sg-close-btn {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-sidebar-header-buttons.sg-header-toolbar {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        justify-content: space-between;
+        padding: 3px 4px;
+        box-sizing: border-box;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-sidebar-btn {
+        flex: 1;
+        max-width: 44px;
+        height: 32px;
+    }
+
+    #st-immersive-sound-settings-modal .sg-header-divider {
+        display: none;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-settings-layout {
+        flex-direction: column;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-sidebar {
+        width: 100%;
+        height: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--sg-border);
+        padding: 8px 10px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-nav {
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 0 0 2px;
+        scrollbar-width: none;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    #st-immersive-sound-settings-modal .sg-nav-group {
+        display: contents;
+    }
+
+    #st-immersive-sound-settings-modal .sg-nav-group-label {
+        display: none;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-nav-link {
+        flex-shrink: 0;
+        padding: 7px 12px;
+        border-radius: 999px;
+        gap: 6px;
+        font-size: 0.83rem;
+        white-space: nowrap;
+        background: var(--sg-glass-chip);
+        border-color: var(--sg-border-subtle);
+    }
+
+    #st-immersive-sound-settings-modal .st-is-nav-link.active::before {
+        display: none;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-content {
+        padding: 14px 12px 22px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-settings-section,
+    #st-immersive-sound-settings-modal .st-is-collapsible-section {
+        border-radius: 14px;
+        padding: 14px 14px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed {
+        padding: 12px 14px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-field:has(> .st-is-toggle) {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-range-slider::-webkit-slider-thumb,
+    #st-immersive-sound-settings-modal .st-is-range-slider::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-range-container,
+    #st-immersive-sound-settings-modal .st-is-grid .st-is-field > .st-is-range-container,
+    #st-immersive-sound-settings-modal .st-is-field > .st-is-select {
+        flex: 1 1 auto;
+        width: 100%;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    #st-immersive-sound-settings-modal .st-is-modal-content {
+        width: 100%;
+        max-width: 100%;
+        border-radius: 16px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-modal-close.sg-close-btn {
+        width: 32px;
+        height: 32px;
+    }
+
+    #st-immersive-sound-settings-modal .st-is-field {
+        gap: 8px;
+    }
+}
+
+/* --- 减弱动态效果无障碍适配 --- */
+@media (prefers-reduced-motion: reduce) {
+    #st-immersive-sound-settings-modal .sg-aurora-orb,
+    #st-immersive-sound-settings-modal .sg-brand-badge i,
+    #st-immersive-sound-settings-modal .sg-live-dot,
+    #st-immersive-sound-settings-modal.sg-entering,
+    #st-immersive-sound-settings-modal.sg-entering .st-is-modal-content,
+    #st-immersive-sound-settings-modal.sg-exiting,
+    #st-immersive-sound-settings-modal.sg-exiting .st-is-modal-content,
+    #st-immersive-sound-settings-modal .st-is-tab-content.active {
+        animation: none !important;
+        transition: none !important;
+    }
+}
