@@ -6,7 +6,7 @@
 > 本仓库不是原作者官方仓库；在此基础上的改版与原作者版本分开维护。改版内容、许可与第三方说明见 [NOTICE.md](NOTICE.md)。
 
 **原作者:** 从前跟你一样 · **改版维护:** KarenChan1231
-**版本:** 3.10.7
+**版本:** 3.10.8
 
 这是一个为 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 设计的第三方扩展，旨在通过 AI 驱动的背景音乐（BGM）、环境音（Ambiance）、音效（SFX）和语音合成（TTS），为用户的阅读体验带来真正的“声临其境”。
 

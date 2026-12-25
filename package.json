@@ -1,6 +1,6 @@
 {
   "name": "st-immersive-sound-fish-enhanced",
-  "version": "3.10.7",
+  "version": "3.10.8",
   "description": "Community fork of st-immersive-sound, based on the original project by 从前跟你一样.",
   "main": "index.js",
   "scripts": {

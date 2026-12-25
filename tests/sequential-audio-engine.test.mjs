@@ -197,6 +197,8 @@ const bundledSource = await readFile(new URL('../index.js', import.meta.url), 'u
 assert.ok(bundledSource.includes('_isCurrentPlayback(src, segment = null)'));
 assert.ok(bundledSource.includes('this.segments[this.currentSegmentIndex] !== segment'));
 assert.ok(bundledSource.includes('n.handleSegmentEnded(V,v)'));
+assert.ok(bundledSource.includes('a=v;const __stIsPendingPlaybackToken={};Ss[v.src]=__stIsPendingPlaybackToken;'));
+assert.equal(bundledSource.includes('a=v,const __stIsPendingPlaybackToken'), false, 'pending token must be a separate statement, not part of a comma expression');
 assert.equal(/if \(this\._audioStarted && !playingList\.hasOwnProperty\(this\._currentSrc\)\)/.test(runnable), false);
 
 engine.stop();
