@@ -170,49 +170,25 @@ export class SequentialAudioEngine {
         if (this._currentSrc) {
             if (!this._audioStarted && playingList.hasOwnProperty(this._currentSrc)) {
                 this._audioStarted = true;
+            } else if (this._audioStarted && !playingList.hasOwnProperty(this._currentSrc)) {
+                // Audio has finished or failed, advance to next segment!
+                const finishedSeg = this.segments[this.currentSegmentIndex];
+                if (finishedSeg) {
+                    this._lastNaturalEndIndex = finishedSeg.regex_end ?? finishedSeg.regex;
+                }
+                
+                this._currentSrc = null;
+                this._audioStarted = false;
+                this._audioDuration = 0;
+                this._startTime = 0;
+                this._pausedElapsed = 0;
+                
+                this.currentSegmentIndex++;
+                this._playCurrentSegment();
             }
-            // Segment advancement is event-driven only. Stale rAF loops must never start or replay a line.
         }
         
         this._animationFrameId = requestAnimationFrame(() => this._animationLoop());
-    }
-
-    /**
-     * Advance from the real audio completion callback (not animation frames).
-     * Background tabs pause requestAnimationFrame, but WebAudio/HTMLAudio ended
-     * events still fire; using them keeps the next utterance starting in time.
-     */
-    handleSegmentEnded(src, segment = null) {
-        if (!this._isCurrentPlayback(src, segment)) return false;
-        return this._completeCurrentSegment(src, segment);
-    }
-
-    _isCurrentPlayback(src, segment = null) {
-        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
-        // A src only names the speaker/voice bucket. Consecutive lines from the
-        // same speaker can share it, so ended events must identify the exact
-        // timeline entry too. This rejects stale/duplicate notifications.
-        if (segment && this.segments[this.currentSegmentIndex] !== segment) return false;
-        if (Object.prototype.hasOwnProperty.call(playingList, src)) return false;
-        return true;
-    }
-
-    _completeCurrentSegment(src, segment = null) {
-        // The rAF fallback has no segment argument; event-driven calls carry it.
-        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
-        if (segment && this.segments[this.currentSegmentIndex] !== segment) return false;
-        const finishedSeg = this.segments[this.currentSegmentIndex];
-        if (finishedSeg) {
-            this._lastNaturalEndIndex = finishedSeg.regex_end ?? finishedSeg.regex;
-        }
-        this._currentSrc = null;
-        this._audioStarted = false;
-        this._audioDuration = 0;
-        this._startTime = 0;
-        this._pausedElapsed = 0;
-        this.currentSegmentIndex++;
-        this._playCurrentSegment();
-        return true;
     }
 
     stop() {

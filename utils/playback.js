@@ -412,8 +412,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
 
         if (!playingList.hasOwnProperty(music.src) && isMatch) {
             triggeredAudio = music;
-            const pendingItem = {};
-            playingList[music.src] = pendingItem; // Placeholder: stop/pause may remove it while loading
+            playingList[music.src] = {}; // Placeholder
 
             // 🔧 防止「首句光标跑在音频前面」：
             // 对 VOICE/SFX_WAIT 类型，光标已在 playList 入口被预暂停（见函数顶部的
@@ -465,20 +464,12 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
 
             // Size gate: 大体积音频走 HTML5 回退，不挂效果器。
             const { useHtml5: __useHtml5 } = await shouldUseHtml5Fallback(music.url);
-            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
-                abortPendingPlayback(music, null);
-                return triggeredAudio;
-            }
             __dbgMark('shouldUseHtml5Fallback 完成', { useHtml5: __useHtml5 });
 
             // loadAudio now returns an AudioBuffer. music.url will either be a real URL
             // for static files or a cacheKey (e.g., "tts-...") for voice audio.
             // The loadAudio function handles both cases.
             const audioBuffer = __useHtml5 ? null : await loadAudio(music.url, music.src);
-            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
-                abortPendingPlayback(music, null);
-                return triggeredAudio;
-            }
             __dbgMark('loadAudio 完成', {
                 hasBuffer: !!audioBuffer,
                 duration: audioBuffer ? audioBuffer.duration.toFixed(3) + 's' : 'n/a',
@@ -562,11 +553,6 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 hasOutput: !!(chainWrapper && chainWrapper.output),
             });
 
-            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
-                abortPendingPlayback(music, chainWrapper);
-                return triggeredAudio;
-            }
-
             if (!chainWrapper) {
                 console.error(`[st-immersive-sound] Failed to create playback chain for ${music.src}`);
                 delete playingList[music.src];
@@ -600,7 +586,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                 __dbgMark('ctx.resume() 异常', { err: e && e.message });
             }
 
-            if (playingList[music.src] !== pendingItem || !isSessionActive(playbackSessionId)) {
+            if (!isSessionActive(playbackSessionId)) {
                 abortPendingPlayback(music, chainWrapper);
                 return triggeredAudio;
             }
@@ -780,13 +766,6 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                     delete vibrationTimeouts[cursrc];
                     delete vibrationAnalysis[cursrc];
                     delete playingList[cursrc];
-
-                    // Natural end must schedule the next timeline segment even
-                    // while rAF is suspended in a background tab.
-                    if ((music.type === "SFX_WAIT" || music.type === "VOICE") &&
-                        typeof marker?.handleSegmentEnded === 'function') {
-                        marker.handleSegmentEnded(cursrc, music);
-                    }
 
                     if (
                         marker &&

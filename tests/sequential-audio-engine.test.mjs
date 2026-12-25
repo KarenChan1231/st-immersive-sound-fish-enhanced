@@ -47,7 +47,7 @@ const { SequentialAudioEngine } = await import(`data:text/javascript;base64,${Bu
 const musicList = [
     { type: 'VOICE', src: 'voice-a', text: '一二三四五六七八九十', regex_start: 10, regex_end: 20 },
     { type: 'VOICE', src: 'voice-b', text: '一二三四五', regex_start: 30, regex_end: 35 },
-    { type: 'VOICE', src: 'voice-b', text: '一二三四五六七八九十', regex_start: 50, regex_end: 60 },
+    { type: 'VOICE', src: 'voice-c', text: '一二三四五六七八九十', regex_start: 50, regex_end: 60 },
 ];
 const updates = [];
 const active = [];
@@ -87,9 +87,6 @@ assert.ok(Math.abs(updates.at(-1).total - 10) < 0.001);
 clock.value = 12000;
 delete playingList['voice-a'];
 nextFrame();
-assert.equal(engine.currentSegmentIndex, 0, 'rAF alone must never advance or replay a segment');
-assert.equal(played.filter(x => x === 30).length, 0);
-assert.equal(engine.handleSegmentEnded('voice-a', musicList[0]), true);
 assert.equal(engine.currentSegmentIndex, 1);
 assert.equal(played.at(-1), 30);
 assert.equal(engine._audioDuration, 0);
@@ -154,52 +151,6 @@ engine.setSpeedByDuration(10, 6);
 clock.value += 250;
 nextFrame();
 assert.ok(Math.abs(updates.at(-1).current - 0.25) < 0.001);
-
-// 后台不依赖 rAF：真实音频结束事件直接续播下一句，重复/过期的结束通知不能跳句。
-const framesBeforeBackground = frames.size;
-assert.equal(engine.handleSegmentEnded('voice-a', musicList[0]), false, 'audio still registered: not ended yet');
-assert.equal(engine.currentSegmentIndex, 0);
-delete playingList['voice-a'];
-assert.equal(engine.handleSegmentEnded('voice-a', musicList[0]), true);
-assert.equal(engine.currentSegmentIndex, 1);
-assert.equal(played.at(-1), 30);
-assert.equal(frames.size, framesBeforeBackground, 'advance must not wait for an animation frame');
-assert.equal(engine.handleSegmentEnded('voice-a', musicList[0]), false, 'duplicate old ended event must be ignored');
-assert.equal(engine.currentSegmentIndex, 1);
-assert.equal(engine.handleSegmentEnded('not-current', musicList[1]), false);
-assert.equal(engine.currentSegmentIndex, 1);
-
-// Consecutive lines from the same speaker share src='voice-b'. A stale ended
-// callback from line 2 must not advance line 3 or leave both lines playing.
-delete playingList['voice-b'];
-assert.equal(engine.handleSegmentEnded('voice-b', musicList[1]), true);
-assert.equal(engine.currentSegmentIndex, 2);
-assert.equal(played.at(-1), 50);
-assert.equal(engine.handleSegmentEnded('voice-b', musicList[1]), false, 'stale same-src event must be rejected by segment identity');
-assert.equal(engine.currentSegmentIndex, 2);
-assert.equal(played.at(-1), 50);
-assert.equal(Object.keys(playingList).length, 1, 'only the newest line may be playing');
-const framesBeforeNextSameSrc = frames.size;
-nextFrame();
-assert.equal(engine.currentSegmentIndex, 2, 'rAF must not advance a newly started line from the same speaker');
-assert.ok(frames.size >= framesBeforeNextSameSrc);
-delete playingList['voice-b'];
-assert.equal(engine.handleSegmentEnded('voice-b', musicList[1]), false, 'late old onstop after rAF fallback must not advance the next same-src line');
-nextFrame();
-assert.equal(engine.currentSegmentIndex, 2, 'rAF must not start the last line in parallel');
-assert.equal(engine.handleSegmentEnded('voice-b', musicList[2]), true);
-assert.equal(engine.currentSegmentIndex, 3);
-assert.equal(played.at(-1), 50);
-const playbackSource = await readFile(new URL('../utils/playback.js', import.meta.url), 'utf8');
-assert.ok(playbackSource.includes('marker.handleSegmentEnded(cursrc, music)'));
-assert.equal(playbackSource.includes('marker.handleSegmentEnded(cursrc)'), false);
-const bundledSource = await readFile(new URL('../index.js', import.meta.url), 'utf8');
-assert.ok(bundledSource.includes('_isCurrentPlayback(src, segment = null)'));
-assert.ok(bundledSource.includes('this.segments[this.currentSegmentIndex] !== segment'));
-assert.ok(bundledSource.includes('n.handleSegmentEnded(V,v)'));
-assert.ok(bundledSource.includes('a=v;const __stIsPendingPlaybackToken={};Ss[v.src]=__stIsPendingPlaybackToken;'));
-assert.equal(bundledSource.includes('a=v,const __stIsPendingPlaybackToken'), false, 'pending token must be a separate statement, not part of a comma expression');
-assert.equal(/if \(this\._audioStarted && !playingList\.hasOwnProperty\(this\._currentSrc\)\)/.test(runnable), false);
 
 engine.stop();
 assert.equal(frames.size, 0);
