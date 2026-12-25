@@ -16,8 +16,10 @@ export class SequentialAudioEngine {
         this.options = {
             musicList: options.musicList || [],
             playbackSessionId: options.playbackSessionId || '',
-            onComplete: options.onComplete || (() => {})
+            onComplete: options.onComplete || (() => {}),
+            keepBackgroundOnComplete: options.keepBackgroundOnComplete || (() => false)
         };
+        globalThis.__stV4OnEngineCreated?.(this);
         this.lyricsPlayer = options.lyricsPlayer || null;
         this.isPlaying = false;
         
@@ -384,7 +386,11 @@ export class SequentialAudioEngine {
             return false;
         }
         
-        stopAllAudio(this);
+        // Dialogue snippets may leave only looping music/ambience running.
+        // Normal readings keep the original all-audio teardown.
+        const keepBackground = this.options.keepBackgroundOnComplete === true ||
+            (typeof this.options.keepBackgroundOnComplete === 'function' && this.options.keepBackgroundOnComplete() === true);
+        if (keepBackground) this.stop(); else stopAllAudio(this);
         if (this.options.onComplete) {
             this.options.onComplete();
         }

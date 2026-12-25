@@ -1,0 +1,113 @@
+/* Upstream v4.0.1 collapsible settings sections; extracted unchanged for the fork theme. */
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section {
+    border: 1px solid var(--st-is-border-color);
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    transition: padding 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed {
+    padding: 13px 20px;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section:last-child {
+    margin-bottom: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid var(--st-is-border-color);
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    transition: opacity 0.2s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header:hover {
+    opacity: 0.88;
+}
+
+#st-immersive-sound-settings-modal .st-is-section-header-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header .st-is-section-title,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h3,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h4 {
+    margin: 0 !important;
+    padding: 0 !important;
+    border-bottom: none !important;
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: var(--st-is-text-primary);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header .st-is-section-title i,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h3 i,
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header h4 i {
+    color: var(--st-is-accent-primary);
+}
+
+#st-immersive-sound-settings-modal .st-is-section-subtitle {
+    font-size: 12px;
+    color: var(--st-is-text-secondary);
+    font-weight: normal;
+    line-height: 1.4;
+}
+
+#st-immersive-sound-settings-modal .st-is-section-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-section-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--st-is-text-secondary);
+    flex-shrink: 0;
+    transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section > .st-is-section-header:hover .st-is-section-toggle {
+    color: var(--st-is-accent-primary);
+    background-color: var(--st-is-bg-tertiary);
+}
+
+#st-immersive-sound-settings-modal .st-is-section-toggle-icon {
+    font-size: 0.95rem;
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 折叠态：向下箭头逆时针转 90° 变为向右箭头 > */
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed > .st-is-section-header {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed > .st-is-section-header .st-is-section-toggle-icon {
+    transform: rotate(-90deg);
+}
+
+#st-immersive-sound-settings-modal .st-is-collapsible-section.is-collapsed > .st-is-section-body {
+    display: none;
+}
