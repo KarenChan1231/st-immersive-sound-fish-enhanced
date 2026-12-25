@@ -453,10 +453,8 @@ wd=class{
         if (this._currentSrc) {
             if (!this._audioStarted && Ss.hasOwnProperty(this._currentSrc)) {
                 this._audioStarted = true;
-            } else if (this._audioStarted && !Ss.hasOwnProperty(this._currentSrc)) {
-                // Fallback for failed/placeholder playback; normal ends advance from the audio event.
-                this._completeCurrentSegment(this._currentSrc);
             }
+            // Segment advancement is event-driven only. Stale rAF loops must never start or replay a line.
         }
         
         this._animationFrameId = requestAnimationFrame(() => this._animationLoop());

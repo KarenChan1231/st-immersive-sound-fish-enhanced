@@ -87,6 +87,9 @@ assert.ok(Math.abs(updates.at(-1).total - 10) < 0.001);
 clock.value = 12000;
 delete playingList['voice-a'];
 nextFrame();
+assert.equal(engine.currentSegmentIndex, 0, 'rAF alone must never advance or replay a segment');
+assert.equal(played.filter(x => x === 30).length, 0);
+assert.equal(engine.handleSegmentEnded('voice-a', musicList[0]), true);
 assert.equal(engine.currentSegmentIndex, 1);
 assert.equal(played.at(-1), 30);
 assert.equal(engine._audioDuration, 0);
@@ -183,6 +186,8 @@ assert.ok(frames.size >= framesBeforeNextSameSrc);
 delete playingList['voice-b'];
 assert.equal(engine.handleSegmentEnded('voice-b', musicList[1]), false, 'late old onstop after rAF fallback must not advance the next same-src line');
 nextFrame();
+assert.equal(engine.currentSegmentIndex, 2, 'rAF must not start the last line in parallel');
+assert.equal(engine.handleSegmentEnded('voice-b', musicList[2]), true);
 assert.equal(engine.currentSegmentIndex, 3);
 assert.equal(played.at(-1), 50);
 const playbackSource = await readFile(new URL('../utils/playback.js', import.meta.url), 'utf8');
@@ -192,6 +197,7 @@ const bundledSource = await readFile(new URL('../index.js', import.meta.url), 'u
 assert.ok(bundledSource.includes('_isCurrentPlayback(src, segment = null)'));
 assert.ok(bundledSource.includes('this.segments[this.currentSegmentIndex] !== segment'));
 assert.ok(bundledSource.includes('n.handleSegmentEnded(V,v)'));
+assert.equal(/if \(this\._audioStarted && !playingList\.hasOwnProperty\(this\._currentSrc\)\)/.test(runnable), false);
 
 engine.stop();
 assert.equal(frames.size, 0);

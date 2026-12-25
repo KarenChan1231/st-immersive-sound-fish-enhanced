@@ -170,10 +170,8 @@ export class SequentialAudioEngine {
         if (this._currentSrc) {
             if (!this._audioStarted && playingList.hasOwnProperty(this._currentSrc)) {
                 this._audioStarted = true;
-            } else if (this._audioStarted && !playingList.hasOwnProperty(this._currentSrc)) {
-                // Fallback for a failed/placeholder playback that never emitted onstop.
-                this._completeCurrentSegment(this._currentSrc);
             }
+            // Segment advancement is event-driven only. Stale rAF loops must never start or replay a line.
         }
         
         this._animationFrameId = requestAnimationFrame(() => this._animationLoop());
