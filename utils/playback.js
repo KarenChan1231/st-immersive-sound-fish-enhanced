@@ -771,7 +771,7 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                     // while rAF is suspended in a background tab.
                     if ((music.type === "SFX_WAIT" || music.type === "VOICE") &&
                         typeof marker?.handleSegmentEnded === 'function') {
-                        marker.handleSegmentEnded(cursrc);
+                        marker.handleSegmentEnded(cursrc, music);
                     }
 
                     if (

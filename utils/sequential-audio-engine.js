@@ -184,13 +184,25 @@ export class SequentialAudioEngine {
      * Background tabs pause requestAnimationFrame, but WebAudio/HTMLAudio ended
      * events still fire; using them keeps the next utterance starting in time.
      */
-    handleSegmentEnded(src) {
-        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
-        return this._completeCurrentSegment(src);
+    handleSegmentEnded(src, segment = null) {
+        if (!this._isCurrentPlayback(src, segment)) return false;
+        return this._completeCurrentSegment(src, segment);
     }
 
-    _completeCurrentSegment(src) {
+    _isCurrentPlayback(src, segment = null) {
         if (!this.isPlaying || !src || src !== this._currentSrc) return false;
+        // A src only names the speaker/voice bucket. Consecutive lines from the
+        // same speaker can share it, so ended events must identify the exact
+        // timeline entry too. This rejects stale/duplicate notifications.
+        if (segment && this.segments[this.currentSegmentIndex] !== segment) return false;
+        if (Object.prototype.hasOwnProperty.call(playingList, src)) return false;
+        return true;
+    }
+
+    _completeCurrentSegment(src, segment = null) {
+        // The rAF fallback has no segment argument; event-driven calls carry it.
+        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
+        if (segment && this.segments[this.currentSegmentIndex] !== segment) return false;
         const finishedSeg = this.segments[this.currentSegmentIndex];
         if (finishedSeg) {
             this._lastNaturalEndIndex = finishedSeg.regex_end ?? finishedSeg.regex;
