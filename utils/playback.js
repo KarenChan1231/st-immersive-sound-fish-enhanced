@@ -767,6 +767,13 @@ async function playList(currentGlobalCharIndex, musicList, marker, playbackSessi
                     delete vibrationAnalysis[cursrc];
                     delete playingList[cursrc];
 
+                    // Natural end must schedule the next timeline segment even
+                    // while rAF is suspended in a background tab.
+                    if ((music.type === "SFX_WAIT" || music.type === "VOICE") &&
+                        typeof marker?.handleSegmentEnded === 'function') {
+                        marker.handleSegmentEnded(cursrc);
+                    }
+
                     if (
                         marker &&
                         (music.type === "SFX_WAIT" || music.type === "VOICE") &&

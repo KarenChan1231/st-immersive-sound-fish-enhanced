@@ -171,24 +171,38 @@ export class SequentialAudioEngine {
             if (!this._audioStarted && playingList.hasOwnProperty(this._currentSrc)) {
                 this._audioStarted = true;
             } else if (this._audioStarted && !playingList.hasOwnProperty(this._currentSrc)) {
-                // Audio has finished or failed, advance to next segment!
-                const finishedSeg = this.segments[this.currentSegmentIndex];
-                if (finishedSeg) {
-                    this._lastNaturalEndIndex = finishedSeg.regex_end ?? finishedSeg.regex;
-                }
-                
-                this._currentSrc = null;
-                this._audioStarted = false;
-                this._audioDuration = 0;
-                this._startTime = 0;
-                this._pausedElapsed = 0;
-                
-                this.currentSegmentIndex++;
-                this._playCurrentSegment();
+                // Fallback for a failed/placeholder playback that never emitted onstop.
+                this._completeCurrentSegment(this._currentSrc);
             }
         }
         
         this._animationFrameId = requestAnimationFrame(() => this._animationLoop());
+    }
+
+    /**
+     * Advance from the real audio completion callback (not animation frames).
+     * Background tabs pause requestAnimationFrame, but WebAudio/HTMLAudio ended
+     * events still fire; using them keeps the next utterance starting in time.
+     */
+    handleSegmentEnded(src) {
+        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
+        return this._completeCurrentSegment(src);
+    }
+
+    _completeCurrentSegment(src) {
+        if (!this.isPlaying || !src || src !== this._currentSrc) return false;
+        const finishedSeg = this.segments[this.currentSegmentIndex];
+        if (finishedSeg) {
+            this._lastNaturalEndIndex = finishedSeg.regex_end ?? finishedSeg.regex;
+        }
+        this._currentSrc = null;
+        this._audioStarted = false;
+        this._audioDuration = 0;
+        this._startTime = 0;
+        this._pausedElapsed = 0;
+        this.currentSegmentIndex++;
+        this._playCurrentSegment();
+        return true;
     }
 
     stop() {

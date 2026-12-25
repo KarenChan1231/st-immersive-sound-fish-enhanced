@@ -152,6 +152,25 @@ clock.value += 250;
 nextFrame();
 assert.ok(Math.abs(updates.at(-1).current - 0.25) < 0.001);
 
+// 后台不依赖 rAF：真实音频结束事件直接续播下一句，重复/过期的结束通知不能跳句。
+const framesBeforeBackground = frames.size;
+assert.equal(engine.handleSegmentEnded('voice-a'), true);
+assert.equal(engine.currentSegmentIndex, 1);
+assert.equal(played.at(-1), 30);
+assert.equal(frames.size, framesBeforeBackground, 'advance must not wait for an animation frame');
+assert.equal(engine.handleSegmentEnded('voice-a'), false, 'duplicate old ended event must be ignored');
+assert.equal(engine.currentSegmentIndex, 1);
+assert.equal(engine.handleSegmentEnded('not-current'), false);
+assert.equal(engine.currentSegmentIndex, 1);
+assert.equal(engine.handleSegmentEnded('voice-b'), true);
+assert.equal(engine.currentSegmentIndex, 2);
+assert.equal(played.at(-1), 50);
+assert.equal(engine.handleSegmentEnded('voice-c'), true);
+assert.equal(engine.currentSegmentIndex, 3);
+assert.equal(played.at(-1), 50);
+const playbackSource = await readFile(new URL('../utils/playback.js', import.meta.url), 'utf8');
+assert.ok(playbackSource.includes('marker.handleSegmentEnded(cursrc)'));
+
 engine.stop();
 assert.equal(frames.size, 0);
 performance.now = realNow;

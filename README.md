@@ -6,7 +6,7 @@
 > 本仓库不是原作者官方仓库；在此基础上的改版与原作者版本分开维护。改版内容、许可与第三方说明见 [NOTICE.md](NOTICE.md)。
 
 **原作者:** 从前跟你一样 · **改版维护:** KarenChan1231
-**版本:** 3.10.3
+**版本:** 3.10.4
 
 这是一个为 [SillyTavern](https://github.com/SillyTavern/SillyTavern) 设计的第三方扩展，旨在通过 AI 驱动的背景音乐（BGM）、环境音（Ambiance）、音效（SFX）和语音合成（TTS），为用户的阅读体验带来真正的“声临其境”。
 
@@ -196,6 +196,11 @@
 
 -   Base URL 仅额外允许本机回环地址的明文 HTTP：`http://127.0.0.1:<port>`、`http://localhost:<port>`、`http://[::1]:<port>`，端口任意；其余 HTTP 地址继续拒绝，HTTPS 与末尾 `/v1` 规范化保持原行为。
 -   仍使用原有 Fish `POST /v1/tts` 请求：`Authorization: Bearer <本地代理 Key>`，JSON 体为 `text`、`reference_id`、`format: 'mp3'`、`latency`；没有改为 OpenAI 格式，也没有改变代理实际模型由控制台决定的机制。仅兼容 Base URL 校验，未改并发队列、缓存、提示词等其他逻辑。
+
+### 🔁 后台连续播放（v3.10.4）
+
+-   主时间线的对白（VOICE）和等待音效（SFX_WAIT）自然结束后，由音频真实的 onstop 结束事件立即启动下一段，不再等待 requestAnimationFrame。切换到其他窗口、标签页或最小化时，后续对白仍会按顺序播放，不再播完一句就停。
+-   requestAnimationFrame 继续负责前台时间轴和进度更新，并保留加载失败兜底；过期的重复结束通知会被忽略，不会跳句。手动暂停、继续、拖动定位及原有鱼声/缓存/并发调度不变。建议当浏览器开启强制休眠标签页或系统节能挂起音频时将其关闭，并保持设备唤醒。
 
 ## 💡 完整示例 (AI 驱动)
 
