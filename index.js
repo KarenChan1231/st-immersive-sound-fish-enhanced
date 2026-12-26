@@ -1,4 +1,7 @@
 import { initiateFishRequest as __fishDialogueRequest, configureFishDispatch as __configureFishDispatch } from "./utils/fish-dispatch.js";
+import { trackVoiceCacheItem as _vcTrackItem, rememberVoiceDirective as _vcRememberDirective, restoreVoiceDirective as _vcRestoreDirective, restoreVoiceCacheItem as _vcRestoreAudioItem, clearAllVoiceCache as _vcClearAll, configureVoiceCacheRuntime as _vcConfigureRuntime } from "./utils/voice-cache-client.js";
+import { initVoiceCacheManagement as _vcInitUi } from "./utils/voice-cache-ui.js";
+/* __vcCachePortApplied: fork Voice disk-cache tracking + management panel */
 import { extension_settings as __forkExtensionSettings } from "../../../extensions.js";
 import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkResolveFishVoice, resolveFishVoiceId as __forkResolveFishVoiceId, getFishSpeakerList as __forkGetFishSpeakerList, getFishUnboundGuidance as __forkFishUnboundGuidance, synthesizeFishAudio as __forkSynthesizeFishAudio, createFishCacheKey as __forkCreateFishCacheKey } from "./utils/fish-core.js";
 import { getFishEmotionGuidance as __forkFishEmotionGuidance } from "./utils/fish-emotion.js";
@@ -2097,6 +2100,7 @@ function addOrUpdateTtsItem(cacheKey, data) {
   const existing = ttsCache.get(cacheKey) || {};
   const updatedItem = { ...existing, ...data, timestamp: Date.now() };
   ttsCache.set(cacheKey, updatedItem);
+  _vcTrackItem(cacheKey, updatedItem, data);
   TtsCacheEmitter.dispatchEvent(new CustomEvent("update", { detail: { cacheKey, item: updatedItem } }));
   return updatedItem;
 }
@@ -2133,6 +2137,13 @@ async function initiateTtsRequest(requestData, force_regenerate = false) {
     console.log(`[TTS Cache] Hit (memory) for key: ${cacheKey}`);
     const mergedItem = { ...item, metadata: { ...item.metadata, ...metadata } };
     return Promise.resolve(mergedItem);
+  }
+  if (!force_regenerate) {
+    const restoredFromDisk = await _vcRestoreAudioItem(cacheKey, addOrUpdateTtsItem);
+    if (restoredFromDisk && restoredFromDisk.status === "success" && restoredFromDisk.audioUrl) {
+      console.log(`[TTS Cache] Restored audio from disk for key: ${cacheKey}`);
+      return { ...restoredFromDisk, metadata: { ...restoredFromDisk.metadata, ...metadata } };
+    }
   }
   if (force_regenerate) {
     console.log(`[TTS Cache] Force regenerating for key: ${cacheKey}.`);
@@ -42964,6 +42975,20 @@ async function initUI(callbacks = {}) {
   applyChannelVisibility();
   updateThemeToggleButton(extension_settings42[extensionName].theme_id);
   initUpdateCheck(settingsModal);
+  _vcConfigureRuntime({
+    evictAudio(keys) {
+      try {
+        for (const key of Array.isArray(keys) ? keys : [keys]) ttsCache.delete(key);
+      } catch (_) { /* optional UI sync */ }
+    },
+    clearAudio() {
+      try { clearTtsCache(); } catch (_) { /* optional UI sync */ }
+    },
+    clearDirectives() {
+      try { requestCache.clear(); } catch (_) { /* optional UI sync */ }
+    }
+  });
+  _vcInitUi();
 }
 
 // index.js
@@ -44280,11 +44305,19 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
   if (forceLlm) {
     console.log("[Cache] Force LLM: Clearing caches.");
     clear();
+    _vcClearAll();
     const { clearTtsCache: clearTtsCache2 } = await Promise.resolve().then(() => (init_tts_cache(), tts_cache_exports));
     clearTtsCache2();
     const { clearRecentSfxCache: clearRecentSfxCache2 } = await Promise.resolve().then(() => (init_recent_sfx_cache(), recent_sfx_cache_exports));
     clearRecentSfxCache2();
     toastr.info("\u58F0\u4E34\u5176\u5883\uFF1A\u7F13\u5B58\u5DF2\u6E05\u7A7A\uFF0C\u5C06\u91CD\u65B0\u8BF7\u6C42\u3002");
+  }
+  if (!forceLlm && !has(cacheKey)) {
+    const restoredDirective = await _vcRestoreDirective(cacheKey);
+    if (restoredDirective) {
+      set(cacheKey, restoredDirective);
+      console.log("[Cache] Restored audio directives from disk.");
+    }
   }
   if (!forceLlm && has(cacheKey)) {
     console.log("[Cache] Hit! Loading BGM data from cache.");
@@ -44364,6 +44397,13 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
     });
     if (next_promt) {
       set(cacheKey, next_promt);
+      _vcRememberDirective(cacheKey, next_promt, {
+        fullMesText: domMesText,
+        rawMesText: preciseText,
+        cleanedMesText: cleanedMessage,
+        removedRanges,
+        updatedAt: Date.now()
+      });
       console.log("[Cache] BGM data has been saved to cache.");
     }
     if (extension_settings45[extensionName].llmTestMode) {
