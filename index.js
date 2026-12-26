@@ -10,6 +10,8 @@ import { initFishSettings as __forkInitFishSettings, reloadFishSettingsUI as __f
 import './utils/chat-launcher.js';
 import { LYRICS_SIZE_PRESETS, readLyricsPlayerSize, findLyricsSizePreset, normalizeLyricsPlayerSize, resizeLyricsRect, fitLyricsRect } from "./utils/lyrics-player-state.js";
 import { saveSettingsDebounced as __forkSaveLyricsPlayerSize } from "../../../../script.js";
+import { shouldDeferFishDialogue as __shouldDeferFishDialogue, planLazyFishVoice as __planLazyFishVoice, isLazyFishVoiceItem as __isLazyFishVoiceItem, createLazyFishVoiceLoader as __createLazyFishVoiceLoader } from "./utils/lazy-fish-dialogue.js";
+const __lazyFishVoiceLoader = __createLazyFishVoiceLoader({ requestFish: (request) => __fishDialogueRequest(request) });
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -5827,6 +5829,7 @@ function stopAudioForSeek(targetGlobalIndex, musicList = [], fadeOutDuration = 0
   return keepSrcSet;
 }
 function stopAllAudio(marker2) {
+  __lazyFishVoiceLoader.abortAll();
   playbackEpoch++;
   latestCursorGlobalIndex = -Infinity;
   if (marker2) {
@@ -44060,6 +44063,7 @@ var DialoguePlaybackController = class {
     this._playSeq = 0;
     this._watchRafId = 0;
     this._errorTimers = /* @__PURE__ */ new Map();
+    this._pendingVoiceAbortController = null;
   }
   _shouldKeepBackground() {
     return !!extension_settings43?.[extensionName]?.dialogue_keep_bgm;
@@ -44087,6 +44091,11 @@ var DialoguePlaybackController = class {
   }
   registerButton(btnId, btnEl) {
     this._buttons.set(btnId, btnEl);
+  }
+  _abortPendingVoiceLoad() {
+    const pending = this._pendingVoiceAbortController;
+    this._pendingVoiceAbortController = null;
+    if (pending) pending.abort();
   }
   _setButtonState(btnId, state2, titleText) {
     const btn = this._buttons.get(btnId);
@@ -44203,6 +44212,7 @@ var DialoguePlaybackController = class {
       }
       this._clearBgmHoldingState();
     }
+    this._abortPendingVoiceLoad();
     const seq = ++this._playSeq;
     if (this._watchRafId) {
       cancelAnimationFrame(this._watchRafId);
@@ -44242,6 +44252,38 @@ var DialoguePlaybackController = class {
     const targetIdx = Math.max(1, Number.isFinite(vStart) ? vStart : 1);
     const sliceList = buildPlaybackSliceForVoice(voiceItem, this.options.musicList, targetIdx);
     stopAudioForSeek(targetIdx, this.options.musicList);
+    const requestEpoch = playbackEpoch;
+    if (__isLazyFishVoiceItem(voiceItem) && !voiceItem.url) {
+      const pendingAbort = new AbortController();
+      this._pendingVoiceAbortController = pendingAbort;
+      this._setButtonState(btnId, "loading", "\u6B63\u5728\u751F\u6210\u8FD9\u53E5 Fish \u914D\u97F3...");
+      try {
+        await __lazyFishVoiceLoader.load(voiceItem, { signal: pendingAbort.signal });
+      } catch (err) {
+        if (err?.name === "AbortError") {
+          if (seq === this._playSeq && this._activeBtnId === btnId) {
+            this._resetActiveVisual();
+            this._setButtonState(btnId, "idle");
+          }
+          return;
+        }
+        console.error("[ST-IS DialogueButtons] \u6309\u9700\u5408\u6210\u5931\u8D25:", err);
+        if (seq === this._playSeq && this._activeBtnId === btnId) {
+          this._resetActiveVisual();
+          this._setButtonState(btnId, "error", `\u751F\u6210\u5931\u8D25: ${err?.message || err}`);
+        }
+        return;
+      } finally {
+        if (this._pendingVoiceAbortController === pendingAbort) this._pendingVoiceAbortController = null;
+      }
+      if (seq !== this._playSeq || this._activeBtnId !== btnId) return;
+      if (playbackEpoch !== requestEpoch) {
+        this._resetActiveVisual();
+        return;
+      }
+      const readyBtn = this._buttons.get(btnId);
+      if (readyBtn?.dataset.generatedTitle) readyBtn.dataset.defaultTitle = readyBtn.dataset.generatedTitle;
+    }
     this._startWatchLoop(seq, btnId, voiceItem.src);
     try {
       const playPromise = playList(targetIdx, sliceList, this, sessionId);
@@ -44273,6 +44315,7 @@ var DialoguePlaybackController = class {
   resume() {
   }
   stop() {
+    this._abortPendingVoiceLoad();
     this._playSeq++;
     this._resetActiveVisual();
   }
@@ -44332,7 +44375,7 @@ function mountDialogueButtons(mesTextElement, musicList, options = {}) {
   const doc = mesTextElement.ownerDocument || document;
   ensureDialogueButtonStyles(doc);
   clearDialogueButtons(mesTextElement);
-  const dialogueVoices = musicList.filter((m) => m && m.type === "VOICE" && !m.isNarration && m.url).sort((a, b) => getItemRange(a).end - getItemRange(b).end);
+  const dialogueVoices = musicList.filter((m) => m && m.type === "VOICE" && !m.isNarration && (m.url || __isLazyFishVoiceItem(m))).sort((a, b) => getItemRange(a).end - getItemRange(b).end);
   if (dialogueVoices.length === 0) {
     return { controller: null, mountedCount: 0, totalVoices: 0 };
   }
@@ -44378,8 +44421,10 @@ function mountDialogueButtons(mesTextElement, musicList, options = {}) {
     btn.className = BTN_CLASS;
     btn.dataset.stIsDialogueIdx = String(index);
     const speakerLabel = voiceItem.speaker ? `\uFF08${voiceItem.speaker}\uFF09` : "";
-    const defaultTitle = `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
+    const lazyFish = __isLazyFishVoiceItem(voiceItem) && !voiceItem.url;
+    const defaultTitle = lazyFish ? `\u70B9\u51FB\u751F\u6210\u5E76\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08Fish \u6309\u9700\u5408\u6210\uFF0C\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09` : `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
     btn.dataset.defaultTitle = defaultTitle;
+    if (lazyFish) btn.dataset.generatedTitle = `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
     btn.title = defaultTitle;
     btn.setAttribute("aria-label", defaultTitle);
     btn.innerHTML = ICON_PLAY;
@@ -48836,6 +48881,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
   const musicToCache = [];
   const ttsPromises = [];
   const plannedVoiceItems = [];
+  const lazyFishDialogueVoices = [];
   const enqueueTtsRequest = (requestPromise, metadata, text2) => {
     ttsPromises.push(requestPromise);
     plannedVoiceItems.push({
@@ -49363,7 +49409,14 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
             ir_description: bgmItem.ir_description, special_effects: bgmItem.special_effects, spatial: bgmItem.spatial,
             metadata: { ...music, speaker: speakerName, context_texts: contextTexts, voiceSource: forkResolution.source, voiceTier: forkResolution.tierId || "" }
           };
-          enqueueTtsRequest(Promise.resolve().then(() => __fishDialogueRequest(requestData2)), requestData2.metadata, music.context);
+          if (__shouldDeferFishDialogue({ useDialogueMode, download, suppressPlayback })) {
+            const lazyVoice = __planLazyFishVoice(requestData2);
+            lazyFishDialogueVoices.push(lazyVoice);
+            finalMusicList.push(lazyVoice);
+            nativeConsoleLog(`[Immersive Sound] Fish \u5BF9\u767D\u5DF2\u51C6\u5907\u4E3A\u6309\u9700\u914D\u97F3\uFF1A${speakerName}`);
+          } else {
+            enqueueTtsRequest(Promise.resolve().then(() => __fishDialogueRequest(requestData2)), requestData2.metadata, music.context);
+          }
           continue;
         }
         const availableSpeakers = getSpeakers();
@@ -49439,7 +49492,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
   try {
     const shouldBuildNarration = (!useDialogueMode || download) && (settings4.enable_narration_tts || usePlayerMode);
     const isFakeTTS = !settings4.enable_narration_tts;
-    nativeConsoleLog(`[Immersive Sound] \u5E76\u884C\u542F\u52A8\u8BF7\u6C42\uFF1A\u9759\u6001\u97F3\u9891 ${musicToCache.length} \u9879\u3001TTS ${ttsPromises.length} \u9879\u3001\u65C1\u767D=${shouldBuildNarration ? isFakeTTS ? "\u5360\u4F4D" : "\u5408\u6210" : "\u8DF3\u8FC7"}`);
+    nativeConsoleLog(`[Immersive Sound] \u5E76\u884C\u542F\u52A8\u8BF7\u6C42\uFF1A\u9759\u6001\u97F3\u9891 ${musicToCache.length} \u9879\u3001TTS ${ttsPromises.length} \u9879\u3001Fish \u6309\u9700\u914D\u97F3 ${lazyFishDialogueVoices.length} \u9879\u3001\u65C1\u767D=${shouldBuildNarration ? isFakeTTS ? "\u5360\u4F4D" : "\u5408\u6210" : "\u8DF3\u8FC7"}`);
     const cacheTask = (async () => {
       if (musicToCache.length === 0) return musicToCache;
       nativeConsoleLog("[Immersive Sound] \u5F00\u59CB\u7F13\u5B58\u9759\u6001\u97F3\u9891\u8D44\u6E90...");
@@ -49551,7 +49604,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
       includeNarration: shouldBuildNarration
     });
     const effectiveMp3Key = passedMp3Key || buildMp3CacheKey(effectivePreparedKey, effectiveQualityPreset);
-    if (finalMusicList.length > 0) {
+    if (finalMusicList.length > 0 && lazyFishDialogueVoices.length === 0) {
       setPreparedMusicListCacheEntry(effectivePreparedKey, {
         finalMusicList: finalMusicList.slice(),
         domFullMesText,
