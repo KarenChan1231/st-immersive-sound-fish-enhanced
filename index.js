@@ -1,3 +1,8 @@
+import { initiateFishRequest as __fishDialogueRequest, configureFishDispatch as __configureFishDispatch } from "./utils/fish-dispatch.js";
+import { extension_settings as __forkExtensionSettings } from "../../../extensions.js";
+import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkResolveFishVoice, resolveFishVoiceId as __forkResolveFishVoiceId, getFishSpeakerList as __forkGetFishSpeakerList, getFishUnboundGuidance as __forkFishUnboundGuidance, synthesizeFishAudio as __forkSynthesizeFishAudio, createFishCacheKey as __forkCreateFishCacheKey } from "./utils/fish-core.js";
+import { getFishEmotionGuidance as __forkFishEmotionGuidance } from "./utils/fish-emotion.js";
+import { initFishSettings as __forkInitFishSettings, reloadFishSettingsUI as __forkReloadFishSettingsUI } from "./utils/ui-fish.js";
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -13146,6 +13151,7 @@ function setPhase3(phase, extra = {}) {
   }
 }
 async function initiateFishRequest(requestData) {
+  return __fishDialogueRequest({ ...requestData, voiceId: "" });
   const {
     cacheKey,
     text: text2,
@@ -18333,33 +18339,15 @@ async function getOrFetchEdge(text2, opts) {
     blob = res.blob;
     blobUrl = URL.createObjectURL(blob);
   } else if (opts.engine === "fish") {
-    const fh = opts.fish || {};
-    if (!fh.apiKeys?.length) throw new FishError("Fish Audio \u65C1\u767D\uFF1A\u672A\u914D\u7F6E API Key");
-    const res = await requestFishTTS(text2, {
-      apiKeys: fh.apiKeys,
-      retryOnAccessDenied: fh.retryOnAccessDenied !== false,
-      baseUrl: fh.baseUrl,
-      gatewayKey: fh.gatewayKey,
-      useProxyPool: fh.useProxyPool !== false,
-      useBatch: fh.useBatch !== false,
-      model: fh.model || "s3-pro",
-      voiceId: fh.voiceId || "",
-      instructions: opts.stylePrefix || fh.instructions || "",
-      format: fh.format || "mp3",
-      mp3Bitrate: fh.mp3Bitrate || 128,
-      sampleRate: fh.sampleRate || 44100,
-      latency: fh.latency || "balanced",
-      speed: fh.speed ?? 1,
-      volume: fh.volume ?? 0,
-      temperature: fh.temperature ?? 0.7,
-      topP: fh.topP ?? 0.7,
-      repetitionPenalty: fh.repetitionPenalty ?? 1.2,
-      chunkLength: fh.chunkLength ?? 300,
-      normalize: fh.normalize !== false,
-      language: fh.language || "",
-      maxConcurrency: fh.tokenMaxConcurrency || 5
+    const forkShared = __forkGetFishSettings(__forkExtensionSettings);
+    const forkVoice = __forkResolveFishVoice(__forkExtensionSettings, { speaker: "旁白", explicitVoiceId: opts.voice || "" });
+    if (!forkShared.savedApiKey) throw new Error("Fish 旁白：请先在本插件 Fish 设置中填写 API Key");
+    if (!forkVoice.voiceId) throw new Error("Fish 旁白：请为旁白绑定音色或设置默认音色");
+    const forkResult = await __forkSynthesizeFishAudio({
+      apiKey: forkShared.savedApiKey, baseUrl: forkShared.baseUrl, model: forkShared.model,
+      voiceId: forkVoice.voiceId, latency: forkShared.latency, text: text2
     });
-    blob = res.blob;
+    blob = forkResult.blob;
     blobUrl = URL.createObjectURL(blob);
   } else {
     const r = await requestEdgeTTS(text2, opts);
@@ -18866,47 +18854,17 @@ function readNarrationVoiceOpts() {
     };
   }
   if (engine === "fish") {
-    const fhRoot = getRoot4();
-    const allKeys = parseApiKeys(fhRoot.apiKey);
-    const voiceId = getNarrationVoiceId4() || getCurrentVoiceId4() || "__default__";
-    const keyResolution = resolveKeysForVoice(voiceId, allKeys);
-    const model = getNarrationModel();
-    const speed = fhRoot.speed ?? 1;
-    const volume = fhRoot.volume ?? 0;
-    const instructions = fhRoot.instructions || "";
+    const forkShared = __forkGetFishSettings(__forkExtensionSettings);
+    const forkVoice = __forkResolveFishVoice(__forkExtensionSettings, { speaker: "旁白" });
     return {
       engine: "fish",
-      voice: voiceId,
-      voiceKey: voiceId,
-      format: fhRoot.format || "mp3",
-      // 把影响音色的核心参数编码到 style 参与 makeCacheKey，防止调参后误命中旧旁白缓存
-      style: `${model}|spd:${speed}|vol:${volume}|inst:${instructions}`,
-      stylePrefix: instructions,
-      fish: {
-        apiKeys: keyResolution.apiKeys,
-        retryOnAccessDenied: !keyResolution.isPrivateOwned || keyResolution.missingOwnerKey,
-        baseUrl: fhRoot.baseUrl,
-        gatewayKey: fhRoot.gatewayKey,
-        useProxyPool: fhRoot.useProxyPool !== false,
-        useBatch: fhRoot.useBatch !== false,
-        model,
-        voiceId,
-        instructions,
-        format: fhRoot.format || "mp3",
-        mp3Bitrate: fhRoot.mp3Bitrate || 128,
-        sampleRate: fhRoot.sampleRate || 44100,
-        latency: fhRoot.latency || "balanced",
-        speed,
-        volume,
-        temperature: fhRoot.temperature ?? 0.7,
-        topP: fhRoot.topP ?? 0.7,
-        repetitionPenalty: fhRoot.repetitionPenalty ?? 1.2,
-        chunkLength: fhRoot.chunkLength ?? 300,
-        normalize: fhRoot.normalize !== false,
-        language: fhRoot.language || "",
-        tokenMaxConcurrency: fhRoot.tokenMaxConcurrency || 5
-      },
-      speakerLabel: `Fish:${voiceId || "__default__"}`
+      voice: forkVoice.voiceId || "",
+      voiceKey: forkVoice.voiceId || "",
+      format: "mp3",
+      style: `${forkShared.model}|fork-fish`,
+      stylePrefix: "",
+      fish: { legacy: false },
+      speakerLabel: `Fish:${forkVoice.voiceId || "(未配置)"}`
     };
   }
   const cfg = root.edge_tts || {};
@@ -22942,7 +22900,7 @@ function getCharacterMatchingProfileForEngine(engine) {
   return settings4.edge_character_matching_profiles?.[profileName] || "";
 }
 function buildSpeakerListDescription(engine, characterMatchingProfile) {
-  const speakers = engine === "minimax" ? listAllSpeakers() : engine === "nimo" ? listAllSpeakers2() : engine === "breeze" ? listAllSpeakers3() : engine === "fish" ? listAllSpeakers4() : listEdgeSpeakers();
+  const speakers = engine === "minimax" ? listAllSpeakers() : engine === "nimo" ? listAllSpeakers2() : engine === "breeze" ? listAllSpeakers3() : engine === "fish" ? __forkGetFishSpeakerList(__forkExtensionSettings) : listEdgeSpeakers();
   if (!Array.isArray(speakers) || speakers.length === 0) {
     return "\uFF08\u5F53\u524D\u672A\u914D\u7F6E\u53EF\u7528\u4EBA\u58F0\uFF09";
   }
@@ -23174,27 +23132,14 @@ async function resolveSleepAidVoiceOpts(baseVoiceOpts, engine, speaker) {
     };
   }
   if (engine === "fish") {
-    const candidate = stripProviderPrefix(speakerName, "fish");
-    const resolved = findVoiceByName4(candidate);
-    const voiceId = resolved?.voice_id || candidate || getCurrentVoiceId4();
-    const fhRoot = getRoot4();
-    const allKeys = parseApiKeys(fhRoot.apiKey);
-    const keyResolution = resolveKeysForVoice(voiceId, allKeys);
-    const charModel = getCurrentModel();
-    const prevFish = baseVoiceOpts.fish || {};
+    const forkVoice = __forkResolveFishVoice(__forkExtensionSettings, { speaker: stripProviderPrefix(speakerName, "fish") });
+    if (!forkVoice.voiceId) throw new Error(`Fish 未配置音色 "${speakerName}"`);
     return {
       ...baseVoiceOpts,
-      voice: voiceId,
-      voiceKey: voiceId,
-      style: `${charModel}|spd:${prevFish.speed ?? 1}|vol:${prevFish.volume ?? 0}|inst:${prevFish.instructions || ""}`,
-      fish: {
-        ...prevFish,
-        apiKeys: keyResolution.apiKeys,
-        retryOnAccessDenied: !keyResolution.isPrivateOwned || keyResolution.missingOwnerKey,
-        model: charModel,
-        voiceId
-      },
-      speakerLabel: `Fish:${resolved?.name || voiceId}`
+      engine: "fish",
+      voice: forkVoice.voiceId,
+      voiceKey: forkVoice.voiceId,
+      speakerLabel: `Fish:${forkVoice.voiceId}`
     };
   }
   return baseVoiceOpts;
@@ -25550,7 +25495,7 @@ function getSpeakerListForItem(item) {
   if (provider === "edge") return listEdgeSpeakers();
   if (provider === "nimo") return listAllSpeakers2();
   if (provider === "breeze") return listAllSpeakers3();
-  if (provider === "fish") return listAllSpeakers4();
+  if (provider === "fish") return __forkGetFishSpeakerList(__forkExtensionSettings);
   return getSpeakers();
 }
 function getSpeakerOptions(item) {
@@ -25577,19 +25522,11 @@ function resolveBreezeVoiceId(speakerName, item, isNarration = false) {
   return getCurrentVoiceId3();
 }
 function resolveFishVoiceId(speakerName, item, isNarration = false) {
-  const candidates = [
-    stripProviderPrefix2(speakerName, "fish"),
-    stripProviderPrefix2(item?.metadata?.voiceId, "fish"),
-    stripProviderPrefix2(item?.speaker, "fish"),
-    stripProviderPrefix2(item?.speaker_name, "fish"),
-    isNarration ? getNarrationVoiceId4() : getCurrentVoiceId4(),
-    getCurrentVoiceId4()
-  ].filter(Boolean);
-  for (const c of candidates) {
-    const res = findVoiceByName4(c);
-    if (res?.voice_id) return res.voice_id;
-  }
-  return getCurrentVoiceId4();
+  const metadata = item?.metadata || {};
+  const rawSpeaker = stripProviderPrefix2(speakerName, "fish");
+  const explicit = stripProviderPrefix2(metadata.voiceId || "", "fish") || (/^fish:/i.test(String(speakerName || "").trim()) ? rawSpeaker : "");
+  const resolved = __forkResolveFishVoice(__forkExtensionSettings, { speaker: rawSpeaker, explicitVoiceId: explicit, voiceTier: metadata.voiceTier || "" });
+  return resolved.voiceId || "";
 }
 function resolveEdgeVoiceId(speakerName, item, isNarration = false) {
   const settings4 = extension_settings30[extensionName] || {};
@@ -25726,27 +25663,12 @@ async function routeRegenerateRequest(item, requestData, speakerName) {
     });
   }
   if (provider === "fish") {
+    const metadata = requestData.metadata || {};
     const voiceId = resolveFishVoiceId(speakerName, item, narration);
-    if (!voiceId) {
-      throw new Error(narration ? "\u65C1\u767D Fish Audio \u97F3\u8272\u672A\u914D\u7F6E\u3002" : `Fish Audio \u672A\u5339\u914D\u5230\u97F3\u8272 "${speakerName}"`);
-    }
-    const model = resolveModelForRole(narration);
-    addOrUpdateTtsItem(requestData.cacheKey, { status: "pending" });
-    return await initiateFishRequest({
-      ...requestData,
-      speaker: speakerName,
-      voiceId,
-      model,
-      isNarration: narration,
-      metadata: {
-        ...requestData.metadata,
-        engine: provider,
-        voiceId,
-        model,
-        isNarration: narration
-      }
-    });
+    if (!voiceId) throw new Error("Fish 音色未配置：请为其绑定 Fish 音色或设置默认音色。");
+    return await __fishDialogueRequest({ ...requestData, cacheKey: requestData.cacheKey || item.cacheKey, speaker: speakerName || "", voiceId, voiceTier: metadata.voiceTier || "", force: true, metadata: { ...metadata, engine: provider, voiceId, isNarration: narration } });
   }
+
   return await initiateTtsRequest(requestData, true);
 }
 function getEffectsProfileOptions2(profileType) {
@@ -27353,18 +27275,24 @@ function GENERATION_audio(originalMessage) {
           } else if (isBreeze) {
             speakers = listAllSpeakers3();
           } else if (isFish) {
-            speakers = listAllSpeakers4();
+            speakers = __forkGetFishSpeakerList(__forkExtensionSettings);
           } else {
             speakers = getSpeakers();
           }
-          if (speakers && speakers.length > 0) {
-            let speakersDescription = "\u53EF\u7528\u4EBA\u58F0\u5217\u8868\u5982\u4E0B\uFF1A\n";
+          if (speakers && speakers.length > 0 || isFish) {
+            let speakersDescription = "可用人声列表如下：\n";
             for (const speaker of speakers) {
-              const includeSpeaker = isEdge || isNimo || isFish && speaker.source === "mine" || characterMatchingProfile && characterMatchingProfile.includes(speaker.name);
+              const includeSpeaker = isEdge || isNimo || isFish || characterMatchingProfile && characterMatchingProfile.includes(speaker.name);
               if (includeSpeaker) {
                 speakersDescription += `- \u914D\u97F3\u540D\u79F0: ${speaker.name}\uFF0C\u914D\u97F3\u7B80\u4ECB: ${speaker.description}
 `;
               }
+            }
+            if (isFish) {
+              try {
+                const forkFishSettings = __forkGetFishSettings(__forkExtensionSettings);
+                speakersDescription += "\n" + __forkFishUnboundGuidance(__forkExtensionSettings) + "\n" + __forkFishEmotionGuidance(forkFishSettings);
+              } catch (forkPromptError) { console.warn("[ST-IS Fish] rules injection failed", forkPromptError); }
             }
             promt = replacePlaceholder(promt, "{{\u4EBA\u58F0\u5217\u8868}}", speakersDescription, replacedVariables);
             logManager.add("\u4EBA\u58F0\u5217\u8868:\n" + speakersDescription);
@@ -29253,20 +29181,20 @@ var init_sequential_audio_engine = __esm({
         if (this.lyricsPlayer) this.lyricsPlayer.setPlayingState(false);
       }
       resume() {
-        if (!this.isPlaying) {
-          this.isPlaying = true;
-          this._startTime = performance.now();
-          this._bindVisibilityListener();
-          if (this.lyricsPlayer) this.lyricsPlayer.setPlayingState(true);
-          if (this._currentSrc && !this._isCurrentTrackStillActive()) {
+        if (this.isPlaying) return;
+        this.isPlaying = true;
+        this._bindVisibilityListener();
+        if (this.lyricsPlayer) this.lyricsPlayer.setPlayingState(true);
+        const canResumeCurrent = !!(this._currentSrc && this._isCurrentTrackStillActive());
+        if (!canResumeCurrent) {
+          this._audioDuration = 0;
+          this._startTime = 0;
+          this._audioStarted = false;
+          if (this._currentSrc || (this.currentSegmentIndex >= 0 && this.currentSegmentIndex < this.segments.length)) {
             this._playCurrentSegment();
-          } else if (!this._currentSrc && this.currentSegmentIndex >= 0 && this.currentSegmentIndex < this.segments.length) {
-            this._playCurrentSegment();
-          }
-          if (this.isPlaying && !this._animationFrameId) {
-            this._animationLoop();
           }
         }
+        if (this.isPlaying && !this._animationFrameId) this._animationLoop();
       }
       destroy() {
         this.stop();
@@ -37671,12 +37599,7 @@ function escapeHtml7(s) {
   return String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 function reloadFishSettingsUI() {
-  loadFishSettingsToUI();
-  renderFishMyVoices();
-  renderFishPresetVoices();
-  renderCloudLibraryResults();
-  renderWalletCards([]);
-  loadCharMatchProfiles5();
+  __forkReloadFishSettingsUI?.();
 }
 function initFishSettings() {
   renderTagPalette();
@@ -43022,7 +42945,15 @@ async function initUI(callbacks = {}) {
   initMinimaxMusicSettings();
   initNimoSettings();
   initBreezeSettings();
-  initFishSettings();
+  __configureFishDispatch({
+    getExtensionSettings: () => __forkExtensionSettings,
+    getTtsItem,
+    addOrUpdateTtsItem: (key, data) => addOrUpdateTtsItem(key, data),
+    ttsNotifyStart,
+    ttsNotifyEnd,
+    floatBallStateManager
+  });
+  __forkInitFishSettings();
   initTtsPreview();
   initSfxPreview();
   initThemeSettings(settingsModal);
@@ -43885,6 +43816,30 @@ var DialoguePlaybackController = class {
     this._audioStarted = false;
     this.isPlaying = false;
   }
+  _finishActiveVoice(seq, btnId) {
+    if (seq !== this._playSeq || btnId !== this._activeBtnId || !this.isPlaying) return;
+    let hasRetained = false;
+    if (this._shouldKeepBackground()) {
+      for (const key of Object.keys(playingList)) {
+        const item = playingList[key];
+        if (isRetainedBgTrack(item)) hasRetained = true;
+        else stopAudioByKey(key, 0.15);
+      }
+    }
+    if (hasRetained) {
+      this._enterBgmHoldingState(btnId);
+      return;
+    }
+    stopAllAudio(this);
+  }
+  onSequentialTrackEnded({ src, token, reason } = {}) {
+    if (reason !== "ended" || !this.isPlaying || this._activeBtnId === null) return false;
+    if (!src || src !== this._activeVoiceSrc) return false;
+    if (token === undefined || this._activeVoiceToken === null || token !== this._activeVoiceToken) return false;
+    if (playingList[src]?.token === token) return false;
+    this._finishActiveVoice(this._playSeq, this._activeBtnId);
+    return true;
+  }
   _startWatchLoop(seq, btnId, voiceSrc) {
     const tick = () => {
       if (seq !== this._playSeq || this._activeBtnId !== btnId) return;
@@ -43906,22 +43861,7 @@ var DialoguePlaybackController = class {
         return;
       }
       if (this._audioStarted) {
-        if (this._shouldKeepBackground()) {
-          let hasRetained = false;
-          for (const key of Object.keys(playingList)) {
-            const item = playingList[key];
-            if (isRetainedBgTrack(item)) {
-              hasRetained = true;
-            } else {
-              stopAudioByKey(key, 0.15);
-            }
-          }
-          if (hasRetained) {
-            this._enterBgmHoldingState(btnId);
-            return;
-          }
-        }
-        stopAllAudio(this);
+        this._finishActiveVoice(seq, btnId);
         return;
       }
       this._watchRafId = requestAnimationFrame(tick);
@@ -45592,7 +45532,7 @@ function handleGetConfigDataRequest() {
     }
   }
   const provider = settings4.voice_tts_provider || "doubao";
-  const ttsSpeakerNames = (provider === "minimax" ? listAllSpeakers() : provider === "edge" ? listEdgeSpeakers() : provider === "nimo" ? listAllSpeakers2() : provider === "breeze" ? listAllSpeakers3() : provider === "fish" ? listAllSpeakers4() : getSpeakers()).map((speaker) => speaker.name);
+  const ttsSpeakerNames = (provider === "minimax" ? listAllSpeakers() : provider === "edge" ? listEdgeSpeakers() : provider === "nimo" ? listAllSpeakers2() : provider === "breeze" ? listAllSpeakers3() : provider === "fish" ? __forkGetFishSpeakerList(__forkExtensionSettings) : getSpeakers()).map((speaker) => speaker.name);
   const dataPayload = {
     effectsProfiles: effectsProfileNames,
     irProfiles: irProfileNames,
@@ -48980,50 +48920,19 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
           continue;
         }
         if (provider === "fish") {
-          let resolved = speakerName ? findVoiceByName4(speakerName) : null;
-          if (!resolved) {
-            const fallbackId = getCurrentVoiceId4();
-            if (fallbackId) {
-              resolved = { voice_id: fallbackId, name: speakerName || fallbackId, source: "fallback" };
-              if (speakerName) {
-                logManager.add(`Fish Audio \u672A\u5339\u914D\u5230\u97F3\u8272 "${speakerName}",\u56DE\u9000\u5230\u5F53\u524D\u97F3\u8272 "${fallbackId}"`);
-              }
-            }
-          }
-          if (!resolved) {
-            logManager.add(`Fish Audio \u672A\u5339\u914D\u5230\u97F3\u8272 "${speakerName}",\u8BF7\u5230\u300CFish Audio\u300D\u8BBE\u7F6E\u9875\u914D\u7F6E`);
-            pushParseIssue(category, bgmItem, "speaker_not_found", `Fish Audio \u672A\u5339\u914D\u5230\u97F3\u8272 "${speakerName}"`, { anchorText: speakerName || bgmItem.regex || "" });
-            toastr.error(`Fish Audio \u672A\u5339\u914D\u5230\u97F3\u8272 "${speakerName}"`);
+          const forkResolution = __forkResolveFishVoice(__forkExtensionSettings, { speaker: speakerName || "" });
+          if (!forkResolution.voiceId) {
+            pushParseIssue(category, bgmItem, "speaker_not_found", `Fish 音色未配置: ${speakerName}`, { anchorText: speakerName || bgmItem.regex || "" });
+            toastr.error(`Fish 音色未配置: ${speakerName}`);
             continue;
           }
-          const cacheKey2 = generateFishCacheKey(music.context, contextTexts, resolved.voice_id, settings4.fish);
-          const cachedItem2 = getTtsItem(cacheKey2);
-          let irDescription2, specialEffects2, spatial2;
-          if (cachedItem2 && cachedItem2.status === "success") {
-            irDescription2 = cachedItem2.ir_description;
-            specialEffects2 = cachedItem2.special_effects;
-            spatial2 = cachedItem2.spatial;
-          } else {
-            irDescription2 = bgmItem.ir_description;
-            specialEffects2 = bgmItem.special_effects;
-            spatial2 = bgmItem.spatial;
-          }
           const requestData2 = {
-            cacheKey: cacheKey2,
-            text: music.context,
-            context_texts: contextTexts,
-            speaker: speakerName,
-            voiceId: resolved.voice_id,
-            ir_description: irDescription2,
-            special_effects: specialEffects2,
-            spatial: spatial2,
-            metadata: {
-              ...music,
-              speaker: speakerName,
-              context_texts: contextTexts
-            }
+            cacheKey: __forkCreateFishCacheKey({ text: music.context, contextTexts, voiceId: forkResolution.voiceId, speaker: forkResolution.speaker || "", ...__forkGetFishSettings(__forkExtensionSettings) }),
+            text: music.context, context_texts: contextTexts, speaker: speakerName || "", voiceId: "",
+            ir_description: bgmItem.ir_description, special_effects: bgmItem.special_effects, spatial: bgmItem.spatial,
+            metadata: { ...music, speaker: speakerName, context_texts: contextTexts, voiceSource: forkResolution.source, voiceTier: forkResolution.tierId || "" }
           };
-          enqueueTtsRequest(initiateFishRequest(requestData2), requestData2.metadata, music.context);
+          enqueueTtsRequest(Promise.resolve().then(() => __fishDialogueRequest(requestData2)), requestData2.metadata, music.context);
           continue;
         }
         const availableSpeakers = getSpeakers();
