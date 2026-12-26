@@ -1,6 +1,7 @@
 import { initiateFishRequest as __fishDialogueRequest, configureFishDispatch as __configureFishDispatch } from "./utils/fish-dispatch.js";
 import { trackVoiceCacheItem as _vcTrackItem, rememberVoiceDirective as _vcRememberDirective, restoreVoiceDirective as _vcRestoreDirective, restoreVoiceCacheItem as _vcRestoreAudioItem, clearAllVoiceCache as _vcClearAll, configureVoiceCacheRuntime as _vcConfigureRuntime } from "./utils/voice-cache-client.js";
 import { initVoiceCacheManagement as _vcInitUi } from "./utils/voice-cache-ui.js";
+import { fetchAudioAsset as __forkFetchAudioAsset, seedMirroredAudioCache as __forkSeedMirroredAudioCache } from "./utils/local-audio-mirror.js";
 /* __vcCachePortApplied: fork Voice disk-cache tracking + management panel */
 import { extension_settings as __forkExtensionSettings } from "../../../extensions.js";
 import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkResolveFishVoice, resolveFishVoiceId as __forkResolveFishVoiceId, getFishSpeakerList as __forkGetFishSpeakerList, getFishUnboundGuidance as __forkFishUnboundGuidance, synthesizeFishAudio as __forkSynthesizeFishAudio, createFishCacheKey as __forkCreateFishCacheKey } from "./utils/fish-core.js";
@@ -2561,7 +2562,7 @@ async function loadAudio(url, name, uploader = "N/A", volume = 100, vibration = 
     }
     try {
       console.log(`Fetching from network: ${url}`);
-      const response = await fetch(url);
+      const response = await __forkFetchAudioAsset(url);
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -2653,7 +2654,7 @@ async function ensureAudiosAreCached(musicList) {
     const downloadPromises = uncachedAudios.map(
       (music) => (async () => {
         try {
-          const response = await fetch(music.url);
+          const response = await __forkFetchAudioAsset(music.url);
           if (!response.ok) throw new Error(`HTTP \u9519\u8BEF! status: ${response.status}`);
           const arrayBuffer = await response.arrayBuffer();
           await saveToDB(music.url, arrayBuffer);
@@ -42992,6 +42993,19 @@ async function initUI(callbacks = {}) {
       try { requestCache.clear(); } catch (_) { /* optional UI sync */ }
     }
   });
+  setTimeout(() => {
+    const __forkAudioSettings = extension_settings42[extensionName] || {};
+    __forkSeedMirroredAudioCache({
+      profiles: __forkAudioSettings.audio_asset_profiles,
+      currentProfileName: __forkAudioSettings.current_audio_asset_profile
+    }).then((result) => {
+      if (!result?.available) return;
+      console.info(`[audio-mirror] 本地资源预缓存完成：新增 ${result.added}，已有 ${result.kept}，失败 ${result.failed} / ${result.total}`);
+      if (result.added > 0 && typeof $ === "function") {
+        $("#ac-reload-audio-list-button").trigger("click");
+      }
+    }).catch((error) => console.warn("[audio-mirror] 本地资源预缓存未完成", error));
+  }, 1800);
   _vcInitUi();
 }
 
