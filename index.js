@@ -6914,10 +6914,22 @@ function alignCleanedToDom(cleanedText, domText, options = {}) {
     const cached = _alignCache.get(cacheKey);
     if (cached) return { ...cached, cacheHit: true };
   }
-  if (cleanedText.length > CHUNK_THRESHOLD) {
-    const result2 = alignChunked(cleanedText, domText, options);
-    if (enableCache && cacheKey) _alignCache.set(cacheKey, result2);
-    return result2;
+  let rejectedChunk = null;
+  if (cleanedText.length > CHUNK_THRESHOLD && options.disableChunking !== true) {
+    let result2 = null;
+    try {
+      result2 = alignChunked(cleanedText, domText, options);
+    } catch (e) {
+      if (!e || e.name !== "AlignmentError") throw e;
+      rejectedChunk = { matched: 0, chunkPairs: 0, error: e.message };
+    }
+    if (result2) {
+      if (result2.stats.chunkAccepted) {
+        if (enableCache && cacheKey) _alignCache.set(cacheKey, result2);
+        return result2;
+      }
+      rejectedChunk = result2.stats;
+    }
   }
   const cleanedN = normalizeForAlign(cleanedText);
   const domN = normalizeForAlign(domText);
@@ -6997,6 +7009,11 @@ function alignCleanedToDom(cleanedText, domText, options = {}) {
     stage: "M3",
     cacheHit: false
   };
+  if (rejectedChunk) {
+    result.stats.chunkFallback = true;
+    result.stats.rejectedChunkMatched = rejectedChunk.matched;
+    result.stats.rejectedChunkPairs = rejectedChunk.chunkPairs;
+  }
   if (enableCache && cacheKey) _alignCache.set(cacheKey, result);
   return result;
 }
@@ -7007,6 +7024,7 @@ function alignChunked(cleanedText, domText, options) {
   const cleanToDom = new Int32Array(cleanedText.length);
   for (let i = 0; i < cleanToDom.length; i++) cleanToDom[i] = -1;
   let totalMatched = 0, totalAnchors = 0, totalNw = 0, totalFallback = 0;
+  let totalNorm = 0, lowQualityPair = false;
   const allAnchors = [];
   const pairs = Math.min(cParts.length, dParts.length);
   for (let p = 0; p < pairs; p++) {
@@ -7016,14 +7034,19 @@ function alignChunked(cleanedText, domText, options) {
       const sub = alignCleanedToDom(cp.text, dp.text, {
         ...options,
         enableCache: false,
-        checkRatio: false
-        // 子段单独评估匹配率不可靠
+        checkRatio: false,
+        disableChunking: true
+        // 子段单独评估匹配率不可靠；同时禁止超长单段再次进入分块，避免递归
       });
       for (let j = 0; j < sub.cleanToDom.length; j++) {
         const v = sub.cleanToDom[j];
         if (v >= 0) cleanToDom[cp.start + j] = dp.start + v;
       }
       totalMatched += sub.stats.matched;
+      totalNorm += sub.stats.normCleanedLen || 0;
+      if ((sub.stats.normCleanedLen || 0) > 0 && sub.stats.matched / sub.stats.normCleanedLen < 0.6) {
+        lowQualityPair = true;
+      }
       totalAnchors += sub.stats.anchorsHard;
       totalNw += sub.stats.nwSegments || 0;
       totalFallback += sub.stats.fallbackSegments || 0;
@@ -7041,6 +7064,9 @@ function alignChunked(cleanedText, domText, options) {
       throw e;
     }
   }
+  const normalizedSourceLen = totalNorm;
+  const coverage = normalizedSourceLen > 0 ? totalMatched / normalizedSourceLen : 0;
+  const chunkAccepted = pairs === cParts.length && normalizedSourceLen > 0 && coverage >= 0.85 && !lowQualityPair;
   const domSkipRanges = buildSkipRanges(cleanToDom, domText);
   assertAlignmentInvariants(cleanToDom, cleanedText, domText, {
     checkRatio: options.checkRatio !== false,
@@ -7058,8 +7084,10 @@ function alignChunked(cleanedText, domText, options) {
       nwSegments: totalNw,
       fallbackSegments: totalFallback,
       elapsedMs: nowMs() - t0,
-      normCleanedLen: -1,
+      normCleanedLen: normalizedSourceLen,
       normDomLen: -1,
+      coverage,
+      chunkAccepted,
       skipRangeCount: domSkipRanges.length,
       chunked: true,
       chunkPairs: pairs
@@ -7097,6 +7125,8 @@ function alignAndBuildSourceToDom(domText, sourceText) {
   if (domText.length === 0) return new Array(sourceText.length).fill(-1);
   try {
     const r = alignCleanedToDom(sourceText, domText, { checkRatio: false });
+    const normalizedLen = r.stats && r.stats.normCleanedLen > 0 ? r.stats.normCleanedLen : sourceText.length;
+    if (!r.stats || r.stats.matched / normalizedLen < 0.5) return null;
     return Array.from(r.cleanToDom);
   } catch (e) {
     if (e && e.name === "AlignmentError") return null;
