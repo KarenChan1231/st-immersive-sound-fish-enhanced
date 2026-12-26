@@ -4,7 +4,7 @@ import { initVoiceCacheManagement as _vcInitUi } from "./utils/voice-cache-ui.js
 /* __vcCachePortApplied: fork Voice disk-cache tracking + management panel */
 import { extension_settings as __forkExtensionSettings } from "../../../extensions.js";
 import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkResolveFishVoice, resolveFishVoiceId as __forkResolveFishVoiceId, getFishSpeakerList as __forkGetFishSpeakerList, getFishUnboundGuidance as __forkFishUnboundGuidance, synthesizeFishAudio as __forkSynthesizeFishAudio, createFishCacheKey as __forkCreateFishCacheKey } from "./utils/fish-core.js";
-import { getFishEmotionGuidance as __forkFishEmotionGuidance } from "./utils/fish-emotion.js";
+import { getFishEmotionGuidance as __forkFishEmotionGuidance, parseFishVoiceEntries as __forkParseFishVoiceEntries } from "./utils/fish-emotion.js";
 import { initFishSettings as __forkInitFishSettings, reloadFishSettingsUI as __forkReloadFishSettingsUI } from "./utils/ui-fish.js";
 import './utils/chat-launcher.js';
 var __defProp = Object.defineProperty;
@@ -7411,7 +7411,10 @@ function parseBGMContent(bgmText) {
     Ambiance: parseMultipleItems(ambianceMatch ? ambianceMatch[1] : "", universalParser),
     SFX: parseMultipleItems(sfxMatch ? sfxMatch[1] : "", universalParser),
     SFX_WAIT: parseMultipleItems(sfxWaitMatch ? sfxWaitMatch[1] : "", universalParser),
-    VOICE: parseMultipleItems(VOICEMatch ? VOICEMatch[1] : "", universalParser)
+    // Fish 的 fish_text 可包含嵌套的 [sad][whispering] 表演标注；按顶层方括号
+    // 配对提取每条 VOICE，不能套用其它音频类别的平铺正则，否则内层 ] 会截断
+    // fish_text，连带丢失后面的 at/loop 等字段。
+    VOICE: __forkParseFishVoiceEntries(VOICEMatch ? VOICEMatch[1] : "", universalParser)
   };
   return result;
 }
@@ -48984,6 +48987,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
           const requestData2 = {
             cacheKey: __forkCreateFishCacheKey({ text: music.context, contextTexts, voiceId: forkResolution.voiceId, speaker: forkResolution.speaker || "", ...__forkGetFishSettings(__forkExtensionSettings) }),
             text: music.context, context_texts: contextTexts, speaker: speakerName || "", voiceId: "",
+            speechText: music.fish_text ?? music.fishText,
             ir_description: bgmItem.ir_description, special_effects: bgmItem.special_effects, spatial: bgmItem.spatial,
             metadata: { ...music, speaker: speakerName, context_texts: contextTexts, voiceSource: forkResolution.source, voiceTier: forkResolution.tierId || "" }
           };

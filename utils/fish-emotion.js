@@ -420,7 +420,7 @@ export function getFishEmotionGuidance(modelOrSettings = {}) {
     return `
 【Fish 对白表演规则｜${model === 'drama-3' ? 'Drama 3' : 'S3 Pro'}｜仅 Fish 音声】
 只为会交给 Fish 合成的 VOICE 对白添加表演标注，帮助角色自然、准确地演绎中文对白；不要改变正文、说话人、其他字段或通用格式，也不要输出模型名或 API 参数。
-1. 在该 VOICE 的同一个方括号配置里增加 fish_text，放在最后。fish_text 只包含这句对白原话，不增删改写、不添加旁白或说话人姓名；官方方括号标注和成对标签插入原话中。示例：[speaker=角色名,context_texts=原有内容,fish_text=[sad][whispering]原话……<soft>这几个字轻一点</soft>原话……]。
+1. 在该 VOICE 的同一个方括号配置里增加 fish_text，放在最后。fish_text 只包含这句对白原话，不增删改写、不添加旁白或说话人姓名；官方方括号标注和成对标签插入原话中。**必须沿用完整 VOICE 模板：原配置里的 speaker、context_texts、ir_description、special_effects、spatial、loop、at 等通用字段一个都不能省，也不能另写一个只有 speaker/context_texts 的简写标签。** 例如原模板是 [speaker=角色名,context_texts=原有内容,ir_description=原有混响,special_effects=原有特效,spatial=原有空间,loop=false,at=S02]，则只把它写成 [speaker=角色名,context_texts=原有内容,ir_description=原有混响,special_effects=原有特效,spatial=原有空间,loop=false,at=S02,fish_text=[sad][whispering]原话……<soft>这几个字轻一点</soft>原话……]（若上方规则要求未绑定角色加 voice_tier，也保留该字段）。参数值仍须按原模板的合法选项填写，不可照抄“原有……”占位文字。
 2. ${profile}
 3. 官方情绪、语气与声音效果标签（英文照抄，放方括号里）：${vocabulary}。官方标签已区分强度：例如 [disappointed] 偏失望、[sad] 普通难过、[depressed] 很深沉的绝望；[frustrated] 偏挫败恼火、[angry] 愤怒、[screaming] 惊恐或失控的尖叫；[nervous] 紧张、[scared] 害怕；[satisfied] 满意、[happy] 开心、[delighted] 非常欣喜；[surprised] 惊讶。需要微调时可用 [slightly sad]、[very excited]、[barely holding back tears] 之类简短方向；不要同句堆叠互相冲突的情绪。
 4. 句首或作用词前放一个主要情绪，通常每句 1 个主情绪，一句内叠加不超过 3 个情绪/语气标签；一段话有多句时，只在真正转折或需要声音效果的地方再标。声音效果与情绪分开：[laughing] 是笑、[chuckling] 是轻笑、[sobbing] 是抽泣、[crying loudly] 是明显大哭、[sighing] 是叹气、[panting] 是喘息、[gasping] 是倒吸气、[clear throat] 是清嗓；这些不是普通情绪的替代词。只在原文确有哭泣、笑、喘息、叹气、咳嗽或惊恐发声依据时使用，绝不凭空加戏。

@@ -80,7 +80,8 @@ test('AI prompt exposes only configured built-ins and custom tiers, with semanti
     assert.doesNotMatch(prompt, /voice_tier=older_male/);
     assert.doesNotMatch(prompt, /young-voice|villain-voice/);
     assert.match(prompt, /体型、职业、善恶立场/);
-    assert.match(prompt, /voice_tier=custom_villain,context_texts/);
+    assert.match(prompt, /追加 voice_tier=custom_villain/);
+    assert.doesNotMatch(prompt, /\[speaker=受伤的商贩,voice_tier=custom_villain,context_texts=痛苦的呻吟或对白\]/);
 });
 
 test('global default makes unconfigured tiers available to AI without exposing IDs', () => {
