@@ -1380,3 +1380,143 @@
         animation: none !important;
     }
 }
+
+/* ============================================================
+ * 播放器尺寸可调（由 fork v3.6.0 移植）
+ * Mini 胶囊维持原有自适应布局；尺寸选择与八向手柄只在展开态启用。
+ * ============================================================ */
+.st-is-lyrics-player .st-is-lyrics-titlebar-actions {
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.st-is-lyrics-player .st-is-lyrics-titlebar-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.st-is-lyrics-size-select {
+    box-sizing: border-box;
+    height: 32px;
+    max-width: 132px;
+    padding: 0 8px;
+    border: 1px solid var(--lp-border, rgba(255, 255, 255, .16));
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--lp-titlebar-bg) 82%, transparent);
+    color: var(--lp-text-active, var(--lp-text, #e8f4ee));
+    font-size: 12px;
+    line-height: 30px;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+    color-scheme: dark;
+    transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.st-is-lyrics-size-select:hover,
+.st-is-lyrics-size-select:focus-visible {
+    border-color: var(--lp-progress-fill, #5de2bd);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--lp-progress-fill) 18%, transparent);
+}
+
+.st-is-lyrics-size-select option {
+    background: #16171a;
+    color: #edf0f3;
+}
+
+.st-is-lyrics-player.lp-mini:not(.fullscreen) .st-is-lyrics-size-select,
+.st-is-lyrics-player.lp-mini:not(.fullscreen) .st-is-resize-handle,
+.st-is-lyrics-player.fullscreen .st-is-lyrics-size-select,
+.st-is-lyrics-player.fullscreen .st-is-resize-handle {
+    display: none !important;
+}
+
+.st-is-lyrics-player.st-is-resizing {
+    transition: none !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+    will-change: width, height, left, top;
+}
+
+.st-is-lyrics-player .st-is-resize-handle {
+    position: absolute;
+    z-index: 40;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.st-is-lyrics-player .st-is-resize-n,
+.st-is-lyrics-player .st-is-resize-s {
+    left: 16px;
+    right: 16px;
+    height: 8px;
+    cursor: ns-resize;
+}
+
+.st-is-lyrics-player .st-is-resize-e,
+.st-is-lyrics-player .st-is-resize-w {
+    top: 24px;
+    bottom: 24px;
+    width: 8px;
+    cursor: ew-resize;
+}
+
+.st-is-lyrics-player .st-is-resize-n { top: 0; }
+.st-is-lyrics-player .st-is-resize-s { bottom: 0; }
+.st-is-lyrics-player .st-is-resize-e { right: 0; }
+.st-is-lyrics-player .st-is-resize-w { left: 0; }
+
+.st-is-lyrics-player .st-is-resize-ne,
+.st-is-lyrics-player .st-is-resize-nw,
+.st-is-lyrics-player .st-is-resize-se,
+.st-is-lyrics-player .st-is-resize-sw {
+    width: 18px;
+    height: 18px;
+}
+
+.st-is-lyrics-player .st-is-resize-ne { top: 0; right: 0; cursor: nesw-resize; }
+.st-is-lyrics-player .st-is-resize-nw { top: 0; left: 0; cursor: nwse-resize; }
+.st-is-lyrics-player .st-is-resize-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.st-is-lyrics-player .st-is-resize-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* 右下角抓手：提示可自由调宽高，不遮挡正文滚动条。 */
+.st-is-lyrics-player .st-is-resize-se::after {
+    content: '';
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid var(--lp-text-played, rgba(232, 244, 238, .55));
+    border-bottom: 1.5px solid var(--lp-text-played, rgba(232, 244, 238, .55));
+    border-radius: 0 0 3px 0;
+    opacity: .55;
+    pointer-events: none;
+}
+
+/* 窄窗时优先让标题栏完整显示尺寸、全屏和关闭操作。 */
+.st-is-lyrics-player.st-is-narrow:not(.fullscreen):not(.lp-mini) .lp-seg-badge {
+    display: none;
+}
+
+.st-is-lyrics-player.st-is-narrow:not(.fullscreen):not(.lp-mini) .st-is-lyrics-titlebar {
+    padding-left: 12px;
+    padding-right: 10px;
+}
+
+.st-is-lyrics-player.st-is-narrow:not(.fullscreen):not(.lp-mini) .st-is-lyrics-size-select {
+    max-width: 92px;
+    padding-left: 6px;
+    padding-right: 4px;
+}
+
+@media (max-width: 767px), (max-height: 600px) {
+    .st-is-lyrics-player .st-is-lyrics-size-select {
+        height: 36px;
+        max-width: 108px;
+        padding: 0 6px;
+        line-height: 34px;
+    }
+}

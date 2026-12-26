@@ -8,6 +8,8 @@ import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkRes
 import { getFishEmotionGuidance as __forkFishEmotionGuidance, parseFishVoiceEntries as __forkParseFishVoiceEntries } from "./utils/fish-emotion.js";
 import { initFishSettings as __forkInitFishSettings, reloadFishSettingsUI as __forkReloadFishSettingsUI } from "./utils/ui-fish.js";
 import './utils/chat-launcher.js';
+import { LYRICS_SIZE_PRESETS, readLyricsPlayerSize, findLyricsSizePreset, normalizeLyricsPlayerSize, resizeLyricsRect, fitLyricsRect } from "./utils/lyrics-player-state.js";
+import { saveSettingsDebounced as __forkSaveLyricsPlayerSize } from "../../../../script.js";
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -27584,6 +27586,9 @@ var init_lyrics_player = __esm({
         this._resizeObserver = null;
         this._lastContentWidth = 0;
         this._lastContentHeight = 0;
+        this._sizeSelect = null;
+        this._resizeCleanup = null;
+        this._onWindowResize = null;
         this._backdrop = null;
         this._container = null;
         this._lyricsContent = null;
@@ -27745,7 +27750,36 @@ var init_lyrics_player = __esm({
         btnClose.title = "\u5173\u95ED";
         btnClose.innerHTML = '<i class="fa-solid fa-xmark"></i>';
         btnClose.addEventListener("click", () => this._handleClose());
+        const sizeSelect = document.createElement("select");
+        sizeSelect.className = "st-is-lyrics-size-select";
+        sizeSelect.title = "\u8C03\u6574\u6B4C\u8BCD\u7A97\u53E3\u5927\u5C0F\uFF1B\u4E5F\u53EF\u62D6\u52A8\u7A97\u53E3\u56DB\u5468\u6216\u56DB\u89D2\u5FAE\u8C03";
+        sizeSelect.setAttribute("aria-label", "\u6B4C\u8BCD\u64AD\u653E\u5668\u5927\u5C0F");
+        const sizeCaption = document.createElement("option");
+        sizeCaption.value = "";
+        sizeCaption.textContent = "\u5C3A\u5BF8";
+        sizeSelect.appendChild(sizeCaption);
+        for (const preset of LYRICS_SIZE_PRESETS) {
+          const presetOption = document.createElement("option");
+          presetOption.value = preset.id;
+          presetOption.textContent = `${preset.label} ${preset.width}\u00D7${preset.height}`;
+          sizeSelect.appendChild(presetOption);
+        }
+        const customOption = document.createElement("option");
+        customOption.value = "custom";
+        customOption.textContent = "\u81EA\u5B9A\u4E49";
+        customOption.hidden = true;
+        customOption.disabled = true;
+        sizeSelect.appendChild(customOption);
+        for (const eventName of ["click", "mousedown", "touchstart"]) {
+          sizeSelect.addEventListener(eventName, (e) => e.stopPropagation());
+        }
+        sizeSelect.addEventListener("change", () => {
+          const preset = LYRICS_SIZE_PRESETS.find((item) => item.id === sizeSelect.value);
+          if (preset) this.setPlayerSize(preset.width, preset.height);
+        });
+        this._sizeSelect = sizeSelect;
         actions.appendChild(btnMiniToggle);
+        actions.appendChild(sizeSelect);
         actions.appendChild(btnFullscreen);
         actions.appendChild(btnClose);
         titlebar.appendChild(titleWrap);
@@ -27767,7 +27801,7 @@ var init_lyrics_player = __esm({
           const r = this._container.getBoundingClientRect();
           return r.top < 0 || r.bottom > window.innerHeight || r.left < 0 || r.right > window.innerWidth;
         };
-        const DRAG_EXCLUDE = ".st-is-lyrics-titlebar-btn,.st-is-lyrics-control-btn,.st-is-lyrics-progress-track,.st-is-lyrics-progress-thumb,.st-is-lyrics-volume-container,.st-is-lyrics-context-menu";
+        const DRAG_EXCLUDE = ".st-is-lyrics-titlebar-btn,.st-is-lyrics-size-select,.st-is-resize-handle,.st-is-lyrics-control-btn,.st-is-lyrics-progress-track,.st-is-lyrics-progress-thumb,.st-is-lyrics-volume-container,.st-is-lyrics-context-menu";
         const onDragStart = (e) => {
           if (this.isFullscreen) return;
           if (e.target.closest(DRAG_EXCLUDE)) return;
@@ -28045,6 +28079,10 @@ var init_lyrics_player = __esm({
         this._syncCurrentMeta();
         document.body.appendChild(this._backdrop);
         document.body.appendChild(this._container);
+        this._onWindowResize = () => this._handleWindowResize();
+        window.addEventListener("resize", this._onWindowResize);
+        this._setupWindowResize();
+        this._restorePlayerSize();
       }
       /**
        * 切换 mini 小窗 / 完整滚动歌词模式。
@@ -28059,8 +28097,14 @@ var init_lyrics_player = __esm({
             this._btnFullscreen.title = "\u5168\u5C4F";
           }
         }
+        this._cancelActiveResize();
         this.isMini = !this.isMini;
         this._container.classList.toggle("lp-mini", this.isMini);
+        if (this.isMini) {
+          this._clearPlayerDimensions();
+        } else {
+          this._restorePlayerSize();
+        }
         const icon = this._btnMiniToggle && this._btnMiniToggle.querySelector("i");
         if (icon) {
           icon.className = this.isMini ? "fa-solid fa-chevron-down" : "fa-solid fa-chevron-up";
@@ -28551,8 +28595,191 @@ var init_lyrics_player = __esm({
           }
         }
       }
+      // ========== 尺寸可调（移植自 fork v3.6.0，适配 Mini / 展开 / 全屏三态） ==========
+      _viewportSize() {
+        return { width: window.innerWidth, height: window.innerHeight };
+      }
+      _handleWindowResize() {
+        if (!this._container || this.isFullscreen || this.isMini || this._resizeCleanup?.active) return;
+        const rect = this._container.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const fitted = fitLyricsRect({ width: rect.width, height: rect.height }, { left: rect.left, top: rect.top }, this._viewportSize());
+        this._applyRect(fitted);
+        this._syncSizeSelect(fitted.width, fitted.height);
+      }
+      /** Mini 胶囊有自己的 400px / 自动高度布局；收起时只撤掉展开态尺寸，保留已保存的设置和窗口位置。 */
+      _clearPlayerDimensions() {
+        if (!this._container) return;
+        this._cancelActiveResize();
+        this._container.style.removeProperty("width");
+        this._container.style.removeProperty("height");
+        this._container.style.removeProperty("max-width");
+        this._container.style.removeProperty("max-height");
+        this._container.classList.remove("st-is-narrow");
+      }
+      _cancelActiveResize() {
+        const state = this._resizeCleanup;
+        if (state?.active && typeof state.abort === "function") state.abort();
+      }
+      _restorePlayerSize() {
+        if (!this._container) return;
+        if (this.isMini || this.isFullscreen) {
+          this._syncSizeSelect();
+          return;
+        }
+        const bounds = this._viewportSize();
+        const saved = readLyricsPlayerSize(__forkExtensionSettings[extensionName], bounds);
+        if (!saved) {
+          const rect = this._container.getBoundingClientRect();
+          this._container.classList.toggle("st-is-narrow", rect.width > 0 && rect.width < 365);
+          this._syncSizeSelect();
+          return;
+        }
+        const rect = this._container.getBoundingClientRect();
+        const center = rect.width > 0 && rect.height > 0 ? {
+          left: rect.left + (rect.width - saved.width) / 2,
+          top: rect.top + (rect.height - saved.height) / 2
+        } : null;
+        const fitted = fitLyricsRect(saved, center, bounds);
+        this._applyRect(fitted);
+        this._syncSizeSelect(fitted.width, fitted.height);
+      }
+      _syncSizeSelect(width, height) {
+        const select = this._sizeSelect;
+        if (!select) return;
+        const current = width && height ? { width: Math.round(width), height: Math.round(height) } : readLyricsPlayerSize(__forkExtensionSettings[extensionName], this._viewportSize());
+        const id = findLyricsSizePreset(current);
+        const custom = select.querySelector('option[value="custom"]');
+        if (custom) {
+          if (id === "custom") {
+            custom.disabled = false;
+            custom.hidden = false;
+            custom.textContent = `\u81EA\u5B9A\u4E49 ${current.width}\u00D7${current.height}`;
+          } else {
+            custom.disabled = true;
+            custom.hidden = true;
+            custom.textContent = "\u81EA\u5B9A\u4E49";
+          }
+        }
+        select.value = current ? id : "";
+      }
+      _applyRect(rect) {
+        if (!this._container) return;
+        const style = this._container.style;
+        style.transform = "none";
+        style.margin = "0";
+        style.left = `${Math.round(rect.left)}px`;
+        style.top = `${Math.round(rect.top)}px`;
+        style.width = `${rect.width}px`;
+        style.height = `${rect.height}px`;
+        // v4 的基础样式有 max-width:95vw / max-height:90vh（小屏另有约束）。
+        // 展开态使用已夹紧到视口的实际尺寸，不能让 CSS 上限再次压缩它；
+        // Mini 切回时会移除这几个内联属性，全屏仍由 !important 规则覆盖。
+        style.maxWidth = "none";
+        style.maxHeight = "none";
+        this._container.classList.toggle("st-is-narrow", rect.width < 365);
+      }
+      /** \u4ECE\u9884\u8BBE\u6216\u5916\u90E8\u8BBE\u7F6E\u5C3A\u5BF8\uFF1B\u4FDD\u6301\u89C6\u89C9\u4E2D\u5FC3\u5E76\u6301\u4E45\u5316\u3002 */
+      setPlayerSize(width, height, { persist = true } = {}) {
+        if (!this._container) return;
+        if (this.isFullscreen) this._toggleFullscreen();
+        if (this.isMini) this._toggleMini();
+        const bounds = this._viewportSize();
+        const normalized = normalizeLyricsPlayerSize({ width, height }, bounds);
+        const rect = this._container.getBoundingClientRect();
+        const fitted = fitLyricsRect(normalized, {
+          left: rect.left + (rect.width - normalized.width) / 2,
+          top: rect.top + (rect.height - normalized.height) / 2
+        }, bounds);
+        this._applyRect(fitted);
+        if (persist) this._savePlayerSize(fitted.width, fitted.height);
+        this._syncSizeSelect(fitted.width, fitted.height);
+      }
+      _savePlayerSize(width, height) {
+        try {
+          const settings = __forkExtensionSettings[extensionName] || (__forkExtensionSettings[extensionName] = {});
+          settings.lyrics_player_size = { width: Math.round(width), height: Math.round(height) };
+          __forkSaveLyricsPlayerSize();
+        } catch (error) {
+          console.warn("[st-immersive-sound] \u6B4C\u8BCD\u64AD\u653E\u5668\u5C3A\u5BF8\u4FDD\u5B58\u5931\u8D25", error);
+        }
+      }
+      _setupWindowResize() {
+        const pointOf = (e) => e.touches && e.touches[0] ? e.touches[0] : e.changedTouches && e.changedTouches[0] ? e.changedTouches[0] : e;
+        const onMove = (e) => {
+          const state = this._resizeCleanup;
+          if (!state?.active) return;
+          const point = pointOf(e);
+          if (!point) return;
+          e.preventDefault?.();
+          const rect = resizeLyricsRect(state.rect, point.clientX - state.x, point.clientY - state.y, state.direction, this._viewportSize());
+          state.lastRect = rect;
+          this._container.classList.add("st-is-resizing");
+          if (state.frame == null) {
+            state.frame = requestAnimationFrame(() => {
+              state.frame = null;
+              if (this._resizeCleanup === state && state.active) this._applyRect(state.lastRect);
+            });
+          }
+        };
+        const detach = (state) => {
+          if (!state?.active) return;
+          state.active = false;
+          if (state.frame != null) {
+            cancelAnimationFrame(state.frame);
+            state.frame = null;
+          }
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("touchmove", onMove);
+          window.removeEventListener("mouseup", finish);
+          window.removeEventListener("touchend", finish);
+          window.removeEventListener("touchcancel", finish);
+          this._container?.classList.remove("st-is-resizing");
+        };
+        const finish = () => {
+          const state = this._resizeCleanup;
+          if (!state?.active) return;
+          detach(state);
+          if (!this._container || this.isMini || this.isFullscreen) return;
+          this._applyRect(state.lastRect);
+          this._savePlayerSize(state.lastRect.width, state.lastRect.height);
+          this._syncSizeSelect(state.lastRect.width, state.lastRect.height);
+        };
+        const start = (direction, e) => {
+          if (this.isFullscreen || this.isMini || (e.button !== undefined && e.button !== 0)) return;
+          const point = pointOf(e);
+          if (!point) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (this._resizeCleanup?.active) this._resizeCleanup.abort?.();
+          const bounds = this._viewportSize();
+          const rect = this._container.getBoundingClientRect();
+          const normalized = normalizeLyricsPlayerSize({ width: rect.width, height: rect.height }, bounds);
+          const fitted = fitLyricsRect(normalized, { left: rect.left, top: rect.top }, bounds);
+          this._applyRect(fitted);
+          const state = { active: true, direction, x: point.clientX, y: point.clientY, rect: fitted, lastRect: fitted, frame: null };
+          state.abort = () => detach(state);
+          this._resizeCleanup = state;
+          window.addEventListener("mousemove", onMove);
+          window.addEventListener("touchmove", onMove, { passive: false });
+          window.addEventListener("mouseup", finish);
+          window.addEventListener("touchend", finish);
+          window.addEventListener("touchcancel", finish);
+        };
+        for (const direction of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
+          const handle = document.createElement("div");
+          handle.className = `st-is-resize-handle st-is-resize-${direction}`;
+          handle.dataset.direction = direction;
+          handle.title = "\u62D6\u52A8\u8C03\u6574\u6B4C\u8BCD\u7A97\u53E3\u5927\u5C0F";
+          handle.setAttribute("aria-label", `\u8C03\u6574\u6B4C\u8BCD\u7A97\u53E3\u5927\u5C0F\uFF08${direction}\uFF09`);
+          handle.addEventListener("mousedown", (e) => start(direction, e));
+          handle.addEventListener("touchstart", (e) => start(direction, e), { passive: false });
+          this._container.appendChild(handle);
+        }
+      }
       // ========== 全屏切换 ==========
       _toggleFullscreen() {
+        if (!this.isFullscreen) this._cancelActiveResize();
         this.isFullscreen = !this.isFullscreen;
         if (this._container) {
           this._container.classList.toggle("fullscreen", this.isFullscreen);
@@ -28576,6 +28803,7 @@ var init_lyrics_player = __esm({
           this._cancelPendingRecenter();
           this._renderSpectrumFrame(true);
         }
+        if (!this.isFullscreen) this._restorePlayerSize();
       }
       // ========== 关闭处理 ==========
       _handleClose() {
@@ -28593,6 +28821,7 @@ var init_lyrics_player = __esm({
           this._backdrop.style.display = "";
           this._container.style.display = "";
         }
+        this._restorePlayerSize();
         const themeId = extension_settings50[extensionName]?.lyrics_player_theme || "Spotify \u6DF1\u70AD\u7EFF";
         applyThemeToContainer(this._container, themeId);
         this._readCanvasColors();
@@ -28618,6 +28847,7 @@ var init_lyrics_player = __esm({
       }
       /** 隐藏播放器（带退场动画） */
       hide() {
+        this._cancelActiveResize();
         if (!this.isVisible || !this._container) return;
         this.isVisible = false;
         this._cancelPendingRecenter();
@@ -28637,6 +28867,12 @@ var init_lyrics_player = __esm({
       /** 销毁播放器（移除 DOM） */
       destroy() {
         this._cancelPendingRecenter();
+        this._cancelActiveResize();
+        this._resizeCleanup = null;
+        if (this._onWindowResize) {
+          window.removeEventListener("resize", this._onWindowResize);
+          this._onWindowResize = null;
+        }
         if (this._resizeObserver) {
           this._resizeObserver.disconnect();
           this._resizeObserver = null;
@@ -28663,6 +28899,7 @@ var init_lyrics_player = __esm({
         this._lineElements = null;
         this._volumeSlider = null;
         this._miniEqBars = [];
+        this._sizeSelect = null;
       }
       /** 更新界面音量滑块 */
       updateVolumeUI(type, val) {
