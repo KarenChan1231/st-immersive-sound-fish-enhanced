@@ -2178,3 +2178,99 @@
     .vc-audio-row { align-items: flex-start; }
     .vc-row-actions { gap: 4px; }
 }
+
+/* Fork v4: explicit per-message "配音" trigger (ported from v3 chat launcher).
+   The old composer-side button is intentionally not restored. */
+.mes_buttons button.st-is-message-trigger {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 0;
+    height: 27px;
+    margin: 0 3px 0 0;
+    padding: 0 8px;
+    border: 1px solid rgba(74, 163, 255, 0.32);
+    border-radius: 999px;
+    background: rgba(74, 163, 255, 0.10);
+    color: var(--SmartThemeBodyColor, rgba(235, 235, 235, 0.94));
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0.80;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.mes_buttons button.st-is-message-trigger > i {
+    margin: 0;
+    color: #58b0ff;
+    font-size: 0.92em;
+    line-height: 1;
+}
+
+.mes_buttons button.st-is-message-trigger > span {
+    margin: 0;
+    color: inherit;
+    line-height: 1;
+}
+
+.mes_buttons button.st-is-message-trigger:hover,
+.mes_buttons button.st-is-message-trigger:focus-visible {
+    opacity: 1;
+    border-color: rgba(92, 180, 255, 0.68);
+    background: rgba(74, 163, 255, 0.22);
+    outline: none;
+}
+
+.mes_buttons button.st-is-message-trigger:focus-visible {
+    box-shadow: 0 0 0 2px rgba(92, 180, 255, 0.45);
+}
+
+.mes_buttons button.st-is-message-trigger:active {
+    background: rgba(74, 163, 255, 0.32);
+}
+
+/* SillyTavern's Document style hides every older message's header actions.
+   Keep a dedicated voice entry visible there, without restoring the native
+   edit/delete/etc. icons that the style intentionally hides. */
+body.documentstyle #chat .mes:not(.last_mes) .mes_block .ch_name:has(> .mes_buttons > button.st-is-message-trigger) {
+    display: flex !important;
+    justify-content: flex-end;
+    align-items: center;
+    min-height: 27px;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+body.documentstyle #chat .mes:not(.last_mes) .ch_name .mes_buttons:has(> button.st-is-message-trigger) {
+    display: flex !important;
+    width: auto;
+    height: auto;
+    overflow: visible;
+}
+
+body.documentstyle #chat .mes:not(.last_mes) .ch_name .mes_buttons > :not(button.st-is-message-trigger) {
+    display: none !important;
+}
+
+/* On phones keep the headphone icon and accessible label, collapse the caption. */
+@media screen and (max-width: 768px) {
+    .mes_buttons button.st-is-message-trigger {
+        width: 29px;
+        padding: 0;
+    }
+
+    .mes_buttons button.st-is-message-trigger > span {
+        display: none !important;
+    }
+}

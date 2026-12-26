@@ -6,6 +6,7 @@ import { extension_settings as __forkExtensionSettings } from "../../../extensio
 import { getFishSettings as __forkGetFishSettings, resolveFishVoice as __forkResolveFishVoice, resolveFishVoiceId as __forkResolveFishVoiceId, getFishSpeakerList as __forkGetFishSpeakerList, getFishUnboundGuidance as __forkFishUnboundGuidance, synthesizeFishAudio as __forkSynthesizeFishAudio, createFishCacheKey as __forkCreateFishCacheKey } from "./utils/fish-core.js";
 import { getFishEmotionGuidance as __forkFishEmotionGuidance } from "./utils/fish-emotion.js";
 import { initFishSettings as __forkInitFishSettings, reloadFishSettingsUI as __forkReloadFishSettingsUI } from "./utils/ui-fish.js";
+import './utils/chat-launcher.js';
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -44531,8 +44532,15 @@ function showActionBubble(info, preciseText, e) {
       }
     });
   }
-  const clickX = e.clientX ?? e.changedTouches?.[0]?.clientX ?? 0;
-  const clickY = e.clientY ?? e.changedTouches?.[0]?.clientY ?? 0;
+  // Fork explicit message buttons set an anchor beside the button while still
+  // giving caret detection a real glyph point inside the message text.
+  const menuAnchor = window.__stImmersiveSoundMenuAnchor;
+  const clickX = menuAnchor
+    ? (typeof menuAnchor.x === 'number' ? menuAnchor.x : (e.clientX ?? 0))
+    : (e.clientX ?? e.changedTouches?.[0]?.clientX ?? 0);
+  const clickY = menuAnchor
+    ? (typeof menuAnchor.y === 'number' ? menuAnchor.y : (e.clientY ?? 0))
+    : (e.clientY ?? e.changedTouches?.[0]?.clientY ?? 0);
   const bubbleRect = bubble.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
@@ -44612,6 +44620,11 @@ async function handleDoubleClick(e, boundContainer, doc = document) {
   const info = buildDoubleClickInfo(e, container3, doc);
   showActionBubble(info, preciseText, e);
 }
+// Fork: the explicit "配音" button beside each message reuses this action-menu
+// handler. Bind it only to that launcher; no dblclick/double-tap listener is
+// installed below, and both legacy monitor start-up calls are disabled.
+// __forkLegacyDoubleClickDisabled
+window.stImmersiveSoundOpenMenu = (event) => handleDoubleClick(event, document, document);
 function bindDoubleClick(el, doc = document) {
   if (boundElements.has(el)) {
     return;
@@ -44689,7 +44702,8 @@ function startMonitor() {
     initIframeDoubleClickMonitor();
   }
 }
-startMonitor();
+// Fork: double-click entry disabled; use the per-message explicit button.
+// startMonitor();
 
 // utils/external-player.js
 init_config();
@@ -48096,7 +48110,8 @@ jQuery(async () => {
       console.error("[st-immersive-sound] main_sfx reparse failed:", error);
     }
   });
-  await initIframeDoubleClickMonitor();
+  // Fork: do not install legacy dblclick / double-tap listeners.
+  // await initIframeDoubleClickMonitor();
   eventSource11.on("st-immersive-sound:double-click", async ({ mesTextElement, fullMesText, rawMesText, mestxt, removedRanges, cleanedMesText }) => {
     console.log("\u58F0\u4E34\u5176\u5883\u63D2\u4EF6\uFF1A\u68C0\u6D4B\u5230\u53CC\u51FB\u4E8B\u4EF6\uFF01", { mesTextElement, fullMesText, rawMesTextLen: rawMesText?.length, mestxt, removedRanges, cleanedMesTextLen: cleanedMesText?.length });
     if (mesTextElement) {
