@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { resetAudioMirrorForTests, resolveMirroredAudioUrl, fetchAudioAsset } from '../utils/local-audio-mirror.js';
+import { resetAudioMirrorForTests, resolveMirroredAudioUrl, fetchAudioAsset, extractProfileAudioUrls, migrateLegacyCanonicalRecord } from '../utils/local-audio-mirror.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const quietLogger = { warn() {} };
@@ -88,6 +88,9 @@ test('bundle routes static-audio loading and automatic seeding through the mirro
     assert.ok(tail.includes('currentProfileName: __forkAudioSettings.current_audio_asset_profile'));
     assert.ok(tail.indexOf('__forkSeedMirroredAudioCache({') > tail.indexOf('_vcConfigureRuntime({'));
     assert.ok(tail.includes('__forkSeedMirroredAudioCache({') && tail.includes('_vcInitUi();\n}'));
+    assert.ok(bundle.includes('const profileAudioByCanonicalUrl = /* @__PURE__ */ new Map();'), 'cache UI has a metadata fallback for legacy normalized keys');
+    assert.ok(bundle.includes('const profileData = profileAudioMap.get(cachedItem.url) || profileAudioByCanonicalUrl.get(cachedItem.url);'));
+    assert.ok(tail.includes('if ((result.added > 0 || result.migrated > 0) && typeof $ === "function")'), 'a migrated cache refreshes the list without new downloads');
 });
 
 test('mirror transport uses a download-manager-neutral text label without changing audio cache keys', () => {
@@ -95,4 +98,60 @@ test('mirror transport uses a download-manager-neutral text label without changi
     assert.ok(moduleSource.includes('const TRANSPORT_EXT = "txt";'));
     assert.ok(moduleSource.includes('`${MIRROR_BASE}${hash}.${TRANSPORT_EXT}`'));
     assert.ok(moduleSource.includes('putIfStillMissing(db, url, arrayBuffer)'), 'IndexedDB records keep the original raw URL as key');
+});
+
+test('seeded audio cache keys preserve the raw preset URL spelling used by stock playback and UI', () => {
+    const moduleSource = readFileSync(path.join(root, 'utils/local-audio-mirror.js'), 'utf8');
+    assert.notEqual(raw, canonical, 'the fixture actually exercises CJK/space URL normalization');
+    const content = [`Music=${raw}=uploader=80=N/A`, '# ignored comment', 'Ambiance=https://example.com/not-mirrored.wav=u=100=N/A'].join('\n');
+    assert.deepEqual(extractProfileAudioUrls(content), [raw]);
+    assert.ok(moduleSource.includes('urls.add(raw);'));
+    assert.ok(!moduleSource.includes('urls.add(new URL(raw).href)'));
+});
+
+test('legacy normalized cache records migrate to raw keys in place, preserving bytes and valid raw records', async () => {
+    const canonical = new URL(raw).href;
+    function fakeDb(records) {
+        const map = new Map(records);
+        return {
+            map,
+            transaction() {
+                const tx = { oncomplete: null, onerror: null, onabort: null };
+                let pending = 0;
+                const maybeComplete = () => {
+                    if (pending !== 0) return;
+                    queueMicrotask(() => { if (pending === 0) tx.oncomplete?.(); });
+                };
+                tx.objectStore = () => ({
+                    get(key) {
+                        const request = {};
+                        pending += 1;
+                        queueMicrotask(() => {
+                            request.result = map.get(key);
+                            try { request.onsuccess?.(); } finally { pending -= 1; maybeComplete(); }
+                        });
+                        return request;
+                    },
+                    put(value) { map.set(value.url, value); return {}; },
+                    delete(key) { map.delete(key); return {}; },
+                });
+                return tx;
+            },
+        };
+    }
+    const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;
+    const legacy = { url: canonical, arrayBuffer: bytes, timestamp: 123 };
+    const migratedDb = fakeDb([[canonical, legacy]]);
+    assert.equal(await migrateLegacyCanonicalRecord(migratedDb, raw), 'migrated');
+    assert.equal(migratedDb.map.has(canonical), false);
+    assert.equal(migratedDb.map.get(raw).url, raw);
+    assert.strictEqual(migratedDb.map.get(raw).arrayBuffer, bytes, 'no refetch or byte copy during key repair');
+    assert.equal(migratedDb.map.get(raw).timestamp, 123);
+
+    const rawRecord = { url: raw, arrayBuffer: bytes, timestamp: 456 };
+    const existingDb = fakeDb([[raw, rawRecord], [canonical, legacy]]);
+    assert.equal(await migrateLegacyCanonicalRecord(existingDb, raw), 'present');
+    assert.strictEqual(existingDb.map.get(raw), rawRecord);
+    assert.strictEqual(existingDb.map.get(canonical), legacy);
+    assert.equal(await migrateLegacyCanonicalRecord(fakeDb([]), raw), 'none');
 });

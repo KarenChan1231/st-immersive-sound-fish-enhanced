@@ -133,7 +133,17 @@ function putIfStillMissing(db, url, arrayBuffer) {
   });
 }
 
-function parseProfileUrls(content) {
+/**
+ * Collect the raw URL spellings used by the stock audio cache and UI.
+ *
+ * Do not replace these with `new URL(raw).href`: URL serialization percent-
+ * encodes CJK/path characters, while the preset, playback, stock cache and
+ * cache-management UI all use the original trimmed spelling as the IndexedDB
+ * key. Canonicalization belongs only in the mirror hash lookup.
+ *
+ * @internal Exported for deterministic regression tests.
+ */
+export function extractProfileAudioUrls(content) {
   const urls = new Set();
   for (const rawLine of String(content || "").split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -142,11 +152,53 @@ function parseProfileUrls(content) {
     if (firstEquals < 0) continue;
     const raw = line.slice(firstEquals + 1).split("=")[0].trim();
     if (!raw.startsWith(RAW_PREFIX)) continue;
-    try {
-      urls.add(new URL(raw).href);
-    } catch (_) { /* ignore malformed profile entries, as the stock UI does */ }
+    urls.add(raw);
   }
   return Array.from(urls);
+}
+
+/**
+ * fork.5 accidentally stored seeded audio under the URL-normalized key, which
+ * the stock UI does not recognize. Move such records back to the raw key
+ * without copying/refetching their bytes or touching an already valid raw
+ * record. Returns "migrated", "present" (raw record already valid) or "none".
+ *
+ * @internal Exported for deterministic regression tests.
+ */
+export function migrateLegacyCanonicalRecord(db, rawUrl) {
+  let canonical;
+  try {
+    canonical = new URL(rawUrl).href;
+  } catch (_) {
+    return Promise.resolve("none");
+  }
+  if (canonical === rawUrl) return Promise.resolve("none");
+  return new Promise((resolve, reject) => {
+    let outcome = "none";
+    const transaction = db.transaction([STORE_NAME], "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const rawRequest = store.get(rawUrl);
+    rawRequest.onerror = () => reject(rawRequest.error);
+    rawRequest.onsuccess = () => {
+      const existing = rawRequest.result;
+      if (existing?.arrayBuffer && existing.arrayBuffer.byteLength > 0) {
+        outcome = "present";
+        return;
+      }
+      const legacyRequest = store.get(canonical);
+      legacyRequest.onerror = () => reject(legacyRequest.error);
+      legacyRequest.onsuccess = () => {
+        const legacy = legacyRequest.result;
+        if (!legacy?.arrayBuffer || legacy.arrayBuffer.byteLength === 0) return;
+        store.put({ ...legacy, url: rawUrl });
+        store.delete(canonical);
+        outcome = "migrated";
+      };
+    };
+    transaction.oncomplete = () => resolve(outcome);
+    transaction.onerror = () => reject(transaction.error || new Error("IndexedDB migration failed"));
+    transaction.onabort = () => reject(transaction.error || new Error("IndexedDB migration aborted"));
+  });
 }
 
 /**
@@ -157,11 +209,11 @@ function parseProfileUrls(content) {
  */
 export async function seedMirroredAudioCache({ profiles, currentProfileName, fetchImpl = globalThis.fetch, concurrency = 3, logger = defaultLogger() } = {}) {
   const entries = await loadMirrorIndex(fetchImpl);
-  if (!entries) return { available: false, total: 0, added: 0, kept: 0, failed: 0 };
+  if (!entries) return { available: false, total: 0, added: 0, kept: 0, migrated: 0, failed: 0 };
   const profile = profiles?.[currentProfileName];
-  if (!profile) return { available: true, total: 0, added: 0, kept: 0, failed: 0 };
-  const urls = parseProfileUrls(profile.content);
-  const result = { available: true, total: urls.length, added: 0, kept: 0, failed: 0 };
+  if (!profile) return { available: true, total: 0, added: 0, kept: 0, migrated: 0, failed: 0 };
+  const urls = extractProfileAudioUrls(profile.content);
+  const result = { available: true, total: urls.length, added: 0, kept: 0, migrated: 0, failed: 0 };
   if (!urls.length) return result;
   let db;
   try {
@@ -178,9 +230,17 @@ export async function seedMirroredAudioCache({ profiles, currentProfileName, fet
         if (index >= urls.length) return;
         const url = urls[index];
         try {
+          let wasMigrated = false;
+          try {
+            wasMigrated = (await migrateLegacyCanonicalRecord(db, url)) === "migrated";
+            if (wasMigrated) result.migrated++;
+          } catch (error) {
+            // A failed repair must not block seeding a correctly keyed record.
+            logger.warn("[audio-mirror] 旧缓存键迁移未完成，将检查原始键", error);
+          }
           const existing = await getCachedRecord(db, url);
           if (existing?.arrayBuffer && existing.arrayBuffer.byteLength > 0) {
-            result.kept++;
+            if (!wasMigrated) result.kept++;
             continue;
           }
           const response = await fetchAudioAsset(url, { fetchImpl, logger });

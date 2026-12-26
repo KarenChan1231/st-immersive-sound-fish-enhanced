@@ -30461,6 +30461,19 @@ async function onReloadAudioListClick(options) {
       });
     }
   }
+  // Older fork.5 records were written under the URL-normalized spelling.
+  // Keep them recognizable in the cache UI as metadata fallback; the mirror
+  // module separately migrates those records to the stock raw URL key.
+  const profileAudioByCanonicalUrl = /* @__PURE__ */ new Map();
+  for (const [profileUrl, profileData] of profileAudioMap) {
+    try {
+      const canonicalUrl = new URL(profileUrl).href;
+      if (canonicalUrl !== profileUrl && !profileAudioMap.has(canonicalUrl)) {
+        profileAudioByCanonicalUrl.set(canonicalUrl, profileData);
+      }
+    } catch (_) {
+    }
+  }
   const cachedAudioData = await getAllCachedAudio({ includeArrayBuffer: false });
   if (cachedAudioData.length === 0) {
     toastr.info("\u6CA1\u6709\u627E\u5230\u5DF2\u7F13\u5B58\u7684\u97F3\u9891\u3002");
@@ -30470,7 +30483,7 @@ async function onReloadAudioListClick(options) {
   }
   const mergedAudioList = [];
   for (const cachedItem of cachedAudioData) {
-    const profileData = profileAudioMap.get(cachedItem.url);
+    const profileData = profileAudioMap.get(cachedItem.url) || profileAudioByCanonicalUrl.get(cachedItem.url);
     if (profileData) {
       mergedAudioList.push({
         ...profileData,
@@ -43000,8 +43013,8 @@ async function initUI(callbacks = {}) {
       currentProfileName: __forkAudioSettings.current_audio_asset_profile
     }).then((result) => {
       if (!result?.available) return;
-      console.info(`[audio-mirror] 本地资源预缓存完成：新增 ${result.added}，已有 ${result.kept}，失败 ${result.failed} / ${result.total}`);
-      if (result.added > 0 && typeof $ === "function") {
+      console.info(`[audio-mirror] 本地资源预缓存完成：新增 ${result.added}，已有 ${result.kept}，迁移 ${result.migrated || 0}，失败 ${result.failed} / ${result.total}`);
+      if ((result.added > 0 || result.migrated > 0) && typeof $ === "function") {
         $("#ac-reload-audio-list-button").trigger("click");
       }
     }).catch((error) => console.warn("[audio-mirror] 本地资源预缓存未完成", error));
