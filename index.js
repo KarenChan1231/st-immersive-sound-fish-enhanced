@@ -48600,6 +48600,67 @@ function mapSourceRangeToDomRange(sourceToDom, sourceStart, sourceEnd) {
   if (domEnd <= domStart) return null;
   return { start: domStart, end: domEnd };
 }
+// utils/voice-dom-range.js
+// A directive may quote text that exists in the raw reply but is deliberately absent
+// from the rendered reading surface (for example, content inside a collapsed details
+// element). When the bulk alignment leaves such a span unmapped, distinguish it from
+// an ordinary mapping failure and, when possible, recover an exact rendered match.
+function resolveRenderedVoiceRange(domText, sourceText, sourceStart, sourceEnd, sourceToDom) {
+  const unmapped = { status: "unmapped", range: null };
+  if (typeof domText !== "string" || typeof sourceText !== "string" || domText.length === 0 || !Array.isArray(sourceToDom) || !Number.isFinite(sourceStart) || !Number.isFinite(sourceEnd)) {
+    return unmapped;
+  }
+  const start = Math.max(0, Math.trunc(sourceStart));
+  const end = Math.min(sourceText.length, Math.trunc(sourceEnd));
+  if (end <= start) return unmapped;
+  const sourceNorm = normalizeForAlign(sourceText);
+  let normStart = -1;
+  let normEnd = -1;
+  for (let i = 0; i < sourceNorm.idxMap.length; i++) {
+    const sourceIndex = sourceNorm.idxMap[i];
+    if (sourceIndex < start) continue;
+    if (sourceIndex >= end) break;
+    if (normStart < 0) normStart = i;
+    normEnd = i + 1;
+  }
+  if (normStart < 0 || normEnd <= normStart) return { status: "not-rendered", range: null };
+  while (normStart < normEnd && sourceNorm.norm[normStart] === " ") normStart++;
+  while (normEnd > normStart && sourceNorm.norm[normEnd - 1] === " ") normEnd--;
+  if (normEnd <= normStart) return { status: "not-rendered", range: null };
+  const target = sourceNorm.norm.slice(normStart, normEnd);
+  let previousDom = -1;
+  for (let i = Math.min(start, sourceToDom.length) - 1; i >= 0; i--) {
+    if (sourceToDom[i] >= 0) {
+      previousDom = sourceToDom[i];
+      break;
+    }
+  }
+  let nextDom = Infinity;
+  for (let i = Math.max(end, 0); i < sourceToDom.length; i++) {
+    if (sourceToDom[i] >= 0) {
+      nextDom = sourceToDom[i];
+      break;
+    }
+  }
+  const domNorm = normalizeForAlign(domText);
+  const candidates = [];
+  let from = 0;
+  while (from <= domNorm.norm.length - target.length) {
+    const hit = domNorm.norm.indexOf(target, from);
+    if (hit < 0) break;
+    const candidateStart = domNorm.idxMap[hit];
+    const candidateEnd = domNorm.idxMap[hit + target.length - 1] + 1;
+    if (candidateStart > previousDom && candidateEnd <= nextDom && candidateEnd > candidateStart) {
+      candidates.push({ start: candidateStart, end: candidateEnd });
+    }
+    from = hit + 1;
+  }
+  if (candidates.length === 1) return { status: "mapped", range: candidates[0], via: "normalized-exact" };
+  if (candidates.length > 1) return { status: "ambiguous", range: null };
+  // No exact rendered occurrence exists between the already mapped neighbours.
+  // This occurrence lives in a non-rendered part of the raw reply, not in visible text.
+  return { status: "not-rendered", range: null };
+}
 function resolveMainSfxConfigTextForPlayback({ fullMesText, rawMesText, mestxt }) {
   const fallbackText = typeof mestxt === "string" ? mestxt : "";
   const state2 = getMainSfxConfigState();
@@ -48806,6 +48867,13 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
     if (!sourceToDom) return { start, end };
     return mapSourceRangeToDomRange(sourceToDom, start, end);
   };
+  const skippedNonRenderedVoices = [];
+  const mapVoiceRangeToDom = (start, end) => {
+    const direct = mapMatchRangeToDom(start, end);
+    if (direct) return { status: "mapped", range: direct, via: "bulk" };
+    if (!sourceToDom || !useCleanedSource) return { status: "unmapped", range: null };
+    return resolveRenderedVoiceRange(domFullMesText, searchMesText, start, end, sourceToDom);
+  };
   const expandVoiceMatchRange = (normalizedText, start, length) => {
     let rangeStart = start;
     let rangeEnd = start + length;
@@ -48962,8 +49030,13 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
             music.raw_regex = segRes.start;
             music.raw_regex_start = trimmed.start;
             music.raw_regex_end = Math.max(trimmed.start, trimmed.end - 1);
-            const mappedRange = mapMatchRangeToDom(trimmed.start, trimmed.end);
+            const voiceMapping = mapVoiceRangeToDom(trimmed.start, trimmed.end);
+            const mappedRange = voiceMapping.range;
             if (!mappedRange) {
+              if (voiceMapping.status === "not-rendered") {
+                skippedNonRenderedVoices.push({ at: music.at || music.start || "", via: "id" });
+                continue;
+              }
               logManager.add(`\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`);
               pushParseIssue(category, bgmItem, "dom_mapping_failed", `\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`, { anchorText: music.at || music.start || music.src || "" });
               toastr.error(`\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`);
@@ -49038,8 +49111,13 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
             music.raw_regex = index;
             music.raw_regex_start = trimmed.start;
             music.raw_regex_end = Math.max(trimmed.start, trimmed.end - 1);
-            const mappedRange = mapMatchRangeToDom(trimmed.start, trimmed.end);
+            const voiceMapping = mapVoiceRangeToDom(trimmed.start, trimmed.end);
+            const mappedRange = voiceMapping.range;
             if (!mappedRange) {
+              if (voiceMapping.status === "not-rendered") {
+                skippedNonRenderedVoices.push({ at: music.at || music.regex || "", via: "regex" });
+                continue;
+              }
               logManager.add(`\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`);
               pushParseIssue(category, bgmItem, "dom_mapping_failed", `\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`, { anchorText: music.regex || music.src || "" });
               toastr.error(`\u97F3\u9891\u300A${music.src || "VOICE"}\u300B\u547D\u4E2D\u540E\u65E0\u6CD5\u6620\u5C04\u5230\u9875\u9762\u6587\u672C`);
@@ -49348,6 +49426,9 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
         }
       }
     }
+  }
+  if (skippedNonRenderedVoices.length > 0) {
+    nativeConsoleLog(`[Immersive Sound] \u5DF2\u5FFD\u7565 ${skippedNonRenderedVoices.length} \u6761\u4F4D\u4E8E\u9690\u85CF/\u672A\u6E32\u67D3\u5185\u5BB9\u4E2D\u7684 VOICE \u6307\u4EE4\uFF08\u65E0\u9700\u5728\u6B63\u6587\u4E0A\u6302\u8F7D\u6309\u94AE\uFF09`, skippedNonRenderedVoices);
   }
   syncParseIssues();
   if (musicToCache.length === 0 && ttsPromises.length === 0 && finalMusicList.length === 0 && !settings4.enable_narration_tts) {
