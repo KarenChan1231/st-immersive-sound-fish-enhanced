@@ -81,3 +81,11 @@ test('fork bundle exposes the bridge and retains the full-reading teardown path'
     assert.ok(bundle.includes("import './utils/v4-enhancements.js';"));
     assert.ok(bundle.includes('globalThis.__stV4OnEngineCreated?.(this);'));
 });
+
+test('default karaoke mode mounts dialogue buttons without replacing its marker', async () => {
+    const bundle = await readFile(new URL('../index.js', import.meta.url), 'utf8');
+    assert.ok(bundle.includes('window.__stV4OnKaraokeCreated?.(Rv,e,t)}if(window.marker=Rv'));
+    const src = await readFile(new URL('../utils/v4-enhancements.js', import.meta.url), 'utf8');
+    assert.ok(src.includes("window.__stV4OnKaraokeCreated = (marker, root, musicList)"));
+    assert.ok(src.includes('old?.stop?.()'), 'default karaoke rAF marker is stopped before dialogue playback');
+});

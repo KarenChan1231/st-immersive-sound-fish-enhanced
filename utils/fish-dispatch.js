@@ -8,6 +8,7 @@ import {
 import { normalizeFishSpeechText } from './fish-emotion.js';
 import { restoreVoiceCacheItem } from './voice-cache-client.js';
 import { createFishRequestQueue, FISH_DEFAULT_CONCURRENCY } from './fish-request-queue.js';
+import { hasTimedSpeechTags, synthesizeTimedSpeechAudio } from './author-v4/timed-tts.js';
 
 let runtime = null;
 const fishQueue = createFishRequestQueue(FISH_DEFAULT_CONCURRENCY);
@@ -21,6 +22,24 @@ export function configureFishDispatch(hooks) {
         throw new Error('Fish Dispatch: 运行时挂钩无效');
     }
     runtime = hooks;
+}
+
+/**
+ * Fish path for timed/director-tagged speech. The ordinary request path below
+ * stays byte-for-byte the same when the text has no timing tags. Every segment
+ * goes through the same Fish queue and credentials; only the audio is assembled
+ * locally (minimum sentence duration and explicit silences). No provider
+ * switch, voice change, cache key change or endpoint change is involved.
+ */
+async function synthesizeFishWithTiming(speechText, options) {
+    if (!hasTimedSpeechTags(speechText)) return synthesizeFishAudio({ ...options, text: speechText });
+    const timed = await synthesizeTimedSpeechAudio(speechText, async segmentText => {
+        // Keep the same queue, retry, model, voice and cancellation path as a
+        // normal Fish request. Empty/silence-only segments never reach Fish.
+        const part = await fishQueue.run(() => synthesizeFishAudio({ ...options, text: segmentText }), { signal: options.signal });
+        return { blob: part.blob };
+    }, { signal: options.signal, createObjectUrl: false });
+    return { ...timed, mime: 'audio/wav', bytes: timed.blob.size, chunks: [] };
 }
 
 function errorMessage(error) {
@@ -166,8 +185,7 @@ export async function initiateFishRequest(request = {}) {
     runtime.ttsNotifyStart?.('fish', 'Fish Audio');
     runtime.floatBallStateManager?.startLoading?.();
     try {
-        const result = await fishQueue.run(() => synthesizeFishAudio({
-            text: speechText,
+        const result = await synthesizeFishWithTiming(speechText, {
             apiKey: shared.savedApiKey,
             baseUrl,
             model,
@@ -176,7 +194,7 @@ export async function initiateFishRequest(request = {}) {
             signal: request.signal,
             timeoutMs: runtime.getFishTimeoutMs?.(),
             onProgress: progress => runtime.onFishProgress?.(cacheKey, progress),
-        }), { signal: request.signal });
+        });
         const audioBuffer = await result.blob.arrayBuffer();
         const audioUrl = URL.createObjectURL(result.blob);
         const item = {

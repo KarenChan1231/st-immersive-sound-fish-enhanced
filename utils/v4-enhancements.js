@@ -125,7 +125,13 @@ class DialogueController {
         const rt = bridge();
         if (!rt) return;
         const old = window.marker;
-        if (old?.isPlaying || Object.keys(rt.playingList).length) rt.stopAllAudio(old?.isSequentialEngine ? old : null);
+        if (old?.isPlaying || Object.keys(rt.playingList).length) {
+            rt.stopAllAudio(old?.isSequentialEngine ? old : null);
+            // The karaoke marker has its own rAF stop/destroy path.
+            try { old?.stop?.(); } catch (_) {}
+            try { old?.destroy?.(); } catch (_) {}
+        }
+        window.marker = null;
         const settings = window.extension_settings?.['st-immersive-sound'] || {};
         const keep = () => settings.dialogue_keep_bgm === true;
         const targetIdx = voiceItem.regex_start ?? voiceItem.regex;
@@ -243,6 +249,11 @@ function pickMessageRoot() {
     const all = [...document.querySelectorAll('#chat .mes_text')];
     return all[all.length - 1] || null;
 }
+
+if (typeof window !== 'undefined') window.__stV4OnKaraokeCreated = (marker, root, musicList) => {
+    if (!root || !Array.isArray(musicList) || !musicList.some(m => m?.type === 'VOICE' && !m.isNarration && m.url)) return;
+    setTimeout(() => { try { mount(root, musicList); } catch (err) { console.warn('[ST-IS DialogueButtons] 卡拉OK挂载失败:', err); } }, 0);
+};
 
 if (typeof window !== 'undefined') window.__stV4OnEngineCreated = engine => {
     // Snippets construct their own engine; never recurse into remounting.
