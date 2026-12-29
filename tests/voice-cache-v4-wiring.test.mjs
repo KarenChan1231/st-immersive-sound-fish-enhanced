@@ -46,12 +46,13 @@ test('LLM directives persist to disk, restore raw and DOM-keyed records, and for
     const logicAt = once(bundle, 'async function runPlaybackLogic(info, preciseText, options = {}) {', 'logic');
     const logicEnd = bundle.indexOf('\n}', logicAt);
     const logic = bundle.slice(logicAt, logicEnd);
-    const forceAt = once(logic, '    clear();\n    _vcClearAll();', 'force');
+    const forceAt = once(logic, '  if (forceLlm) {\n    console.log("[Cache] Force LLM: Clearing caches.");\n    clear();', 'force');
+    const clearAllAt = once(logic, '    _vcClearAll();', 'force disk clear');
     const keysAt = once(logic, 'const cacheLookupKeys = Array.from(new Set([cacheKey, domMesText].filter((key) => typeof key === "string" && key.length > 0)));', 'lookup keys');
     const restoreAt = once(logic, 'const restoredDirective = await _vcRestoreDirective(candidateKey);', 'restore');
     const hitAt = once(logic, '  if (!forceLlm && matchedCacheKey) {', 'hit');
     const rememberAt = once(logic, '_vcRememberDirective(cacheKey, next_promt, {', 'remember');
-    assert.ok(keysAt < forceAt && forceAt < restoreAt && restoreAt < hitAt && hitAt < rememberAt);
+    assert.ok(keysAt < forceAt && forceAt < clearAllAt && clearAllAt < restoreAt && restoreAt < hitAt && hitAt < rememberAt);
     assert.ok(logic.includes('const cachedPromt = get(matchedCacheKey);'));
     assert.ok(logic.includes('if (!forceLlm) {\n    for (const candidateKey of cacheLookupKeys) {'));
     assert.ok(logic.includes('if (has(candidateKey)) {'));
@@ -104,6 +105,9 @@ test('from-start playback reuses raw directives and migrates legacy rendered-tex
             'toastr', 'floatBallStateManager', 'logManager', 'extension_settings45', 'extensionName',
             'GENERATION_audio', 'mapRawRangesToDom', 'saveMainSfxConfigSession', 'eventSource9',
             'LLM_EXECUTE', 'console', 'Map',
+            '__dialogueSnapshotsEnabled', '__isDialogueMessageStable', '__dialogueSnapshotStore',
+            'getDialogueMessageIdentity', '__restoreDialogueDirectiveFromSnapshot', 'init_tts_cache', 'tts_cache_exports',
+            'init_recent_sfx_cache', 'recent_sfx_cache_exports',
             `${logic}\n}\nreturn runPlaybackLogic(info, preciseText, options);`,
         );
         const invoke = (raw, options = {}) => run(
@@ -115,6 +119,8 @@ test('from-start playback reuses raw directives and migrates legacy rendered-tex
             async () => { calls.generation++; return { promt: 'new-directive', removedRanges: [], cleanedMessage: 'Rendered first greeting.' }; },
             () => [], (...args) => calls.saved.push(args), { emit: (...args) => calls.emitted.push(args) },
             llm, { log() {}, warn() {}, error() {} }, Map,
+            () => false, () => true, { async removeIdentity() {} }, () => null, async () => null,
+            () => {}, { clearTtsCache() {} }, () => {}, { clearRecentSfxCache() {} },
         );
         return { calls, invoke, memory, disk };
     };

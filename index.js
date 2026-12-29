@@ -12,6 +12,8 @@ import { LYRICS_SIZE_PRESETS, readLyricsPlayerSize, findLyricsSizePreset, normal
 import { saveSettingsDebounced as __forkSaveLyricsPlayerSize } from "../../../../script.js";
 import { shouldDeferFishDialogue as __shouldDeferFishDialogue, planLazyFishVoice as __planLazyFishVoice, isLazyFishVoiceItem as __isLazyFishVoiceItem, createLazyFishVoiceLoader as __createLazyFishVoiceLoader } from "./utils/lazy-fish-dialogue.js";
 const __lazyFishVoiceLoader = __createLazyFishVoiceLoader({ requestFish: (request) => __fishDialogueRequest(request) });
+import { createDialogueSnapshotStore as __createDialogueSnapshotStore, buildDialogueSnapshot as __buildDialogueSnapshot, reviveDialogueSnapshot as __reviveDialogueSnapshot, getDialogueSnapshotStorageKey as __getDialogueSnapshotStorageKey } from "./utils/dialogue-snapshot.js";
+const __dialogueSnapshotStore = __createDialogueSnapshotStore();
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -44372,7 +44374,11 @@ function getDialogueMessageIdentity(mesTextElement) {
     if (typeof raw !== "string") return null;
     const chatIdentity = ctx?.chatId ?? ctx?.chatMetadata?.chatId ?? mesEl?.closest?.("#chat")?.getAttribute?.("data-chat-id") ?? "";
     const participantIdentity = ctx?.groupId ?? ctx?.characterId ?? "";
-    return { mesId, rawMesText: raw, key: JSON.stringify([String(chatIdentity), String(participantIdentity), mesId]) };
+    return {
+      mesId, rawMesText: raw, key: JSON.stringify([String(chatIdentity), String(participantIdentity), mesId]),
+      chatId: String(chatIdentity), participantId: String(participantIdentity),
+      swipeId: Number.isInteger(ctx?.chat?.[mesId]?.swipe_id) ? ctx.chat[mesId].swipe_id : null
+    };
   } catch (_) {
     return null;
   }
@@ -44815,6 +44821,10 @@ function capturePlaybackStartInfo(info) {
 }
 async function runPlaybackLogic(info, preciseText, options = {}) {
   const { fromStart = true, forceLlm = false } = options;
+  if (__dialogueSnapshotsEnabled() && !__isDialogueMessageStable(info.container, preciseText)) {
+    console.log("[Dialogue Snapshot] 消息仍在生成或原文已变化，暂不计算对白音景。");
+    return;
+  }
   if (!fromStart && info.charInfo) {
     const startInfo = capturePlaybackStartInfo(info);
     if (startInfo) {
@@ -44843,6 +44853,11 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
   if (forceLlm) {
     console.log("[Cache] Force LLM: Clearing caches.");
     clear();
+    try {
+      const snapshotIdentity = getDialogueMessageIdentity(info.container);
+      if (snapshotIdentity) await __dialogueSnapshotStore.removeIdentity(snapshotIdentity);
+    } catch (_) {
+    }
     _vcClearAll();
     const { clearTtsCache: clearTtsCache2 } = await Promise.resolve().then(() => (init_tts_cache(), tts_cache_exports));
     clearTtsCache2();
@@ -44865,8 +44880,17 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
         break;
       }
     }
+    if (!matchedCacheKey) {
+      const savedDirective = await __restoreDialogueDirectiveFromSnapshot(info.container, preciseText);
+      if (savedDirective) {
+        set(cacheKey, savedDirective);
+        matchedCacheKey = cacheKey;
+        console.log("[Cache] Restored audio directives from the local dialogue snapshot.");
+      }
+    }
   }
   if (!forceLlm && matchedCacheKey) {
+    if (__dialogueSnapshotsEnabled() && !__isDialogueMessageStable(info.container, preciseText)) return;
     console.log("[Cache] Hit! Loading BGM data from cache.");
     const cachedPromt = get(matchedCacheKey);
     console.log("[Cache] Recalculating removed ranges for cached prompt.");
@@ -44946,6 +44970,10 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
     floatBallStateManager.startLoading();
     let next_promt = await LLM_EXECUTE(mestxt, { timeoutMs: 3e5 });
     floatBallStateManager.stopLoading();
+    if (__dialogueSnapshotsEnabled() && !__isDialogueMessageStable(info.container, preciseText)) {
+      console.log("[Dialogue Snapshot] 原文在生成期间发生变化，丢弃过期音景结果。");
+      return;
+    }
     console.log("\u58F0\u4E34\u5176\u5883\uFF1ALLM \u5904\u7406\u7ED3\u679C:", next_promt);
     logManager.add("\u58F0\u4E34\u5176\u5883\uFF1ALLM \u5904\u7406\u7ED3\u679C:\n" + next_promt);
     saveMainSfxConfigSession({
@@ -48615,6 +48643,143 @@ function isImmersiveSoundSessionInactive(sessionId, stage) {
 }
 window.cancelImmersiveSoundSession = cancelImmersiveSoundSession;
 window.isImmersiveSoundSessionActive = isImmersiveSoundSessionActive;
+
+// Dialogue soundscape snapshots (fork): recover buttons and reusable local
+// audio metadata after a page refresh without inviting the LLM or Fish to work.
+var __dialogueSnapshotRecovery = { started: false, hydrating: false, timer: null, observer: null };
+function __dialogueSnapshotsEnabled() {
+  const settings4 = extension_settings45?.[extensionName];
+  return !!settings4 && settings4.enable_plugin !== false && settings4.enable_plugin !== "false" && resolvePlaybackMode(settings4) === "dialogue";
+}
+function __isDialogueMessageStable(mesTextElement, rawText) {
+  if (typeof rawText !== "string") return false;
+  const ctx = getContext4?.();
+  if (!ctx) return true;
+  const mesEl = mesTextElement?.closest?.(".mes") || mesTextElement?.parentElement?.parentElement;
+  const mesId = Number.parseInt(mesEl?.getAttribute?.("mesid") ?? "", 10);
+  if (!Number.isInteger(mesId) || mesId < 0) return false;
+  const streaming = ctx.streamingProcessor !== undefined && ctx.streamingProcessor !== null;
+  if (streaming && mesId === (ctx.chat?.length ?? 0) - 1) return false;
+  const committed = ctx.chat?.[mesId]?.mes;
+  if (typeof committed !== "string" || committed !== rawText) return false;
+  const identity = getDialogueMessageIdentity(mesTextElement);
+  if (!identity || identity.rawMesText !== rawText) return false;
+  return true;
+}
+async function __persistDialogueSoundscape(mesTextElement, musicList, directiveText) {
+  try {
+    if (!__dialogueSnapshotsEnabled() || !mesTextElement || !Array.isArray(musicList)) return false;
+    const identity = getDialogueMessageIdentity(mesTextElement);
+    if (!identity || !__isDialogueMessageStable(mesTextElement, identity.rawMesText)) return false;
+    const snapshot = __buildDialogueSnapshot({ identity, musicList, directiveText, now: Date.now() });
+    if (!snapshot) return false;
+    const saved = await __dialogueSnapshotStore.save(snapshot);
+    if (!saved) return false;
+    if (!__isDialogueMessageStable(mesTextElement, identity.rawMesText)) {
+      await __dialogueSnapshotStore.removeIdentity(identity);
+      return false;
+    }
+    if (snapshot.directiveText) {
+      _vcRememberDirective(identity.rawMesText, snapshot.directiveText, {
+        rawMesText: identity.rawMesText,
+        updatedAt: snapshot.savedAt
+      });
+    }
+    console.log("[ST-IS DialogueSnapshot] 已保存可重放对白音景。");
+    return true;
+  } catch (err) {
+    console.warn("[ST-IS DialogueSnapshot] 保存失败，不影响播放：", err?.name || err);
+    return false;
+  }
+}
+async function __restoreDialogueDirectiveFromSnapshot(mesTextElement, rawText) {
+  try {
+    if (!__dialogueSnapshotsEnabled() || !mesTextElement || !__isDialogueMessageStable(mesTextElement, rawText)) return null;
+    const identity = getDialogueMessageIdentity(mesTextElement);
+    if (!identity || identity.rawMesText !== rawText) return null;
+    const snapshot = await __dialogueSnapshotStore.load(identity);
+    if (!snapshot) return null;
+    if (snapshot.identity.chatId !== identity.chatId || snapshot.identity.participantId !== identity.participantId || snapshot.identity.mesId !== identity.mesId) return null;
+    return typeof snapshot.directiveText === "string" && snapshot.directiveText ? snapshot.directiveText : null;
+  } catch (_) {
+    return null;
+  }
+}
+async function hydrateDialogueSoundscapes() {
+  const rt = __dialogueSnapshotRecovery;
+  if (!__dialogueSnapshotsEnabled() || rt.hydrating) return 0;
+  rt.hydrating = true;
+  let restored = 0;
+  try {
+    const ctx = getContext4?.();
+    const chatId = ctx?.chatId ?? ctx?.chatMetadata?.chatId ?? "";
+    const participantId = ctx?.groupId ?? ctx?.characterId ?? "";
+    if (!Array.isArray(ctx?.chat) || !String(chatId) || !String(participantId)) return 0;
+    const snapshots = await __dialogueSnapshotStore.listForChat(String(chatId), String(participantId));
+    if (!snapshots.length) return 0;
+    const byKey = new Map(snapshots.map(item => [item.storageKey, item]));
+    const containers = document.querySelectorAll("#chat .mes_text");
+    for (const container of containers) {
+      try {
+        if (dialogueRecordByContainer.has(container) || containerControllers.has(container) || container.querySelector?.(`.${BTN_CLASS}`)) continue;
+        const identity = getDialogueMessageIdentity(container);
+        if (!identity || identity.chatId !== String(chatId) || identity.participantId !== String(participantId)) continue;
+        if (!__isDialogueMessageStable(container, identity.rawMesText)) continue;
+        const snapshot = byKey.get(__getDialogueSnapshotStorageKey(identity));
+        if (!snapshot) continue;
+        const revived = __reviveDialogueSnapshot(snapshot);
+        if (!revived) continue;
+        const mounted = mountDialogueButtons(container, revived.musicList, {
+          playbackSessionId: activeImmersiveSoundSessionId,
+          ensureActiveSession: renewActiveImmersiveSoundSession,
+          isSessionActive: isImmersiveSoundSessionActive
+        });
+        if (mounted.mountedCount > 0) restored++;
+      } catch (err) {
+        console.warn("[ST-IS DialogueSnapshot] 跳过无法恢复的消息：", err?.name || err);
+      }
+    }
+    if (restored > 0) console.log(`[ST-IS DialogueSnapshot] 已从本地恢复 ${restored} 条消息的对白音景。`);
+  } catch (err) {
+    console.warn("[ST-IS DialogueSnapshot] 恢复失败，继续正常使用：", err?.name || err);
+  } finally {
+    rt.hydrating = false;
+  }
+  return restored;
+}
+function scheduleDialogueSoundscapeHydration(delay = 180) {
+  const rt = __dialogueSnapshotRecovery;
+  if (!rt.started) return;
+  if (rt.timer) clearTimeout(rt.timer);
+  rt.timer = setTimeout(() => {
+    rt.timer = null;
+    void hydrateDialogueSoundscapes();
+  }, delay);
+}
+function startDialogueSoundscapeRecovery() {
+  const rt = __dialogueSnapshotRecovery;
+  if (rt.started) return;
+  rt.started = true;
+  const eventNamesToWatch = [
+    "CHAT_CHANGED", "MESSAGE_RECEIVED", "MESSAGE_EDITED", "MESSAGE_DELETED", "MESSAGE_SWIPED",
+    "CHARACTER_MESSAGE_RENDERED", "USER_MESSAGE_RENDERED", "MESSAGE_UPDATED", "GENERATION_ENDED", "GENERATION_STOPPED"
+  ];
+  if (typeof eventSource11?.on === "function") {
+    for (const name of eventNamesToWatch) {
+      if (event_types2?.[name]) eventSource11.on(event_types2[name], () => scheduleDialogueSoundscapeHydration(220));
+    }
+  }
+  try {
+    const root = document.querySelector("#chat") || document.body;
+    if (root && typeof MutationObserver === "function") {
+      rt.observer = new MutationObserver(() => scheduleDialogueSoundscapeHydration(220));
+      rt.observer.observe(root, { childList: true, subtree: true });
+    }
+  } catch (err) {
+    console.warn("[ST-IS DialogueSnapshot] DOM 恢复监听初始化失败：", err?.name || err);
+  }
+  for (const delay of [0, 650, 1800, 4000]) setTimeout(() => void hydrateDialogueSoundscapes(), delay);
+}
 try {
   await ensureToneLoaded();
   console.log("[st-immersive-sound] Tone.js \u52A0\u8F7D\u5B8C\u6210", getToneDiagnostics());
@@ -48661,7 +48826,7 @@ jQuery(async () => {
     console.error("[ST-IS][SleepAid] init failed:", err);
   }
   initExternalPlayer();
-  eventSource11.on(eventNames.PLAY_SOUND, ({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode }) => playImmersiveSound({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode }));
+  eventSource11.on(eventNames.PLAY_SOUND, ({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt }) => playImmersiveSound({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt }));
   eventSource11.on(eventNames.PROCESS_TEXT_FOR_AUDIO, ({ fullMesText, rawMesText, mesTextElement, mestxt, removedRanges, cleanedMesText, playbackSessionId }) => processTextForAudio({ fullMesText, rawMesText, mesTextElement, mestxt, removedRanges, cleanedMesText, playbackSessionId }));
   eventSource11.on(eventNames.MAIN_SFX_REPARSE_REQUEST, async ({ id }) => {
     try {
@@ -48750,6 +48915,7 @@ jQuery(async () => {
       isAudioDownloadRunning = false;
     }
   });
+  startDialogueSoundscapeRecovery();
   const ster = setInterval(() => {
     const targetElement = document.querySelector("#option_toggle_AN");
     if (targetElement) {
@@ -49868,12 +50034,12 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
               timingMap: renderResult.timingMap,
               src: "offline-render-track"
             }];
-            eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: offlineMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode });
+            eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: offlineMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt });
           } else {
             const failureMessage = "\u79BB\u7EBF\u6E32\u67D3\u5931\u8D25\uFF0C\u5DF2\u5207\u6362\u5230\u5B9E\u65F6\u64AD\u653E\u3002";
             nativeConsoleLog(`[Immersive Sound] ${failureMessage}`);
             toastr.warning(failureMessage);
-            eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode });
+            eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt });
           }
         } catch (renderError) {
           if (isImmersiveSoundSessionInactive(sessionId, "offline-render:error")) {
@@ -49881,7 +50047,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
           }
           console.error("[Immersive Sound] \u79BB\u7EBF\u6E32\u67D3\u6A21\u5757\u52A0\u8F7D\u6216\u6267\u884C\u5931\u8D25:", renderError);
           toastr.error("\u79BB\u7EBF\u6E32\u67D3\u6A21\u5757\u51FA\u9519\uFF0C\u56DE\u9000\u5230\u5B9E\u65F6\u64AD\u653E\u3002");
-          eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode });
+          eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt });
         } finally {
           window.isOfflineRendering = false;
           floatBallStateManager.stopLoading();
@@ -49892,7 +50058,7 @@ async function processTextForAudio({ fullMesText, rawMesText, mesTextElement, me
         if (isImmersiveSoundSessionInactive(sessionId, "before-live-play")) {
           return;
         }
-        eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode });
+        eventSource11.emit(eventNames.PLAY_SOUND, { mesTextElement, musicList: finalMusicList, removedRanges, playbackSessionId: sessionId, fullMesText: domFullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt });
       }
     } else {
       logManager.add("\u6240\u6709\u97F3\u9891\u5904\u7406\u5931\u8D25\u6216\u65E0\u97F3\u9891\u53EF\u64AD\uFF0C\u64AD\u653E\u6D41\u7A0B\u7EC8\u6B62\u3002");
@@ -50020,7 +50186,7 @@ function startKaraokeMode({ mesTextElement, musicList, removedRanges, playbackSe
     }
   );
 }
-async function playImmersiveSound({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode }) {
+async function playImmersiveSound({ mesTextElement, musicList, removedRanges, playbackSessionId, fullMesText, searchMesText, searchRemovedRanges, cleanedMesText, usePlayerMode, useDialogueMode, mestxt }) {
   if (isImmersiveSoundSessionInactive(playbackSessionId, "play:start")) {
     return;
   }
@@ -50088,6 +50254,7 @@ async function playImmersiveSound({ mesTextElement, musicList, removedRanges, pl
     floatBallStateManager.setPlaying(false);
     if (mountedCount > 0) {
       toastr.success(`\u5DF2\u6302\u8F7D ${mountedCount}/${totalVoices} \u4E2A\u5BF9\u767D\u64AD\u653E\u6309\u94AE\uFF0C\u70B9\u51FB\u5BF9\u767D\u672B\u5C3E\u6309\u94AE\u5373\u53EF\u64AD\u653E`, "\u58F0\u4E34\u5176\u5883");
+      void __persistDialogueSoundscape(mesTextElement, musicList, mestxt);
     } else {
       toastr.warning("\u5F53\u524D\u6D88\u606F\u672A\u627E\u5230\u53EF\u6302\u8F7D\u6309\u94AE\u7684\u5BF9\u767D\uFF08\u8BF7\u786E\u8BA4\u5DF2\u751F\u6210 VOICE \u4E14\u5F00\u542F TTS \u8BED\u97F3\uFF09", "\u58F0\u4E34\u5176\u5883");
     }
