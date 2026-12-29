@@ -42,15 +42,21 @@ test('new TTS results are archived and cold memory misses hydrate from disk', ()
     assert.ok(requestBody.includes('addOrUpdateTtsItem(cacheKey, {'), 'synthesis still starts on a miss');
 });
 
-test('LLM directives persist to disk, restore before the memory hit, and force-regenerate clears disk data', () => {
+test('LLM directives persist to disk, restore raw and DOM-keyed records, and force-regenerate clears disk data', () => {
     const logicAt = once(bundle, 'async function runPlaybackLogic(info, preciseText, options = {}) {', 'logic');
     const logicEnd = bundle.indexOf('\n}', logicAt);
     const logic = bundle.slice(logicAt, logicEnd);
     const forceAt = once(logic, '    clear();\n    _vcClearAll();', 'force');
-    const restoreAt = once(logic, 'const restoredDirective = await _vcRestoreDirective(cacheKey);', 'restore');
-    const hitAt = once(logic, '  if (!forceLlm && has(cacheKey)) {', 'restore');
+    const keysAt = once(logic, 'const cacheLookupKeys = Array.from(new Set([cacheKey, domMesText].filter((key) => typeof key === "string" && key.length > 0)));', 'lookup keys');
+    const restoreAt = once(logic, 'const restoredDirective = await _vcRestoreDirective(candidateKey);', 'restore');
+    const hitAt = once(logic, '  if (!forceLlm && matchedCacheKey) {', 'hit');
     const rememberAt = once(logic, '_vcRememberDirective(cacheKey, next_promt, {', 'remember');
-    assert.ok(forceAt < restoreAt && restoreAt < hitAt && hitAt < rememberAt);
+    assert.ok(keysAt < forceAt && forceAt < restoreAt && restoreAt < hitAt && hitAt < rememberAt);
+    assert.ok(logic.includes('const cachedPromt = get(matchedCacheKey);'));
+    assert.ok(logic.includes('if (!forceLlm) {\n    for (const candidateKey of cacheLookupKeys) {'));
+    assert.ok(logic.includes('if (has(candidateKey)) {'));
+    assert.ok(logic.includes('_vcRememberDirective(cacheKey, cachedPromt, {'), 'a legacy render-key hit is persisted under the raw key');
+    assert.ok(logic.includes('set(cacheKey, cachedPromt);'));
     assert.ok(logic.includes('fullMesText: domMesText,'));
     assert.ok(logic.includes('rawMesText: preciseText,'));
     assert.ok(logic.includes('cleanedMesText: cleanedMessage,'));
@@ -68,4 +74,79 @@ test('cache UI eviction also clears the page-side stores without changing upstre
     assert.ok(bundle.includes('configureFishDispatch as __configureFishDispatch'));
     assert.ok(bundle.includes('__configureFishDispatch({'));
     assert.ok(bundle.includes('init_playback();'));
+});
+
+test('from-start playback reuses raw directives and migrates legacy rendered-text hits without an LLM call', async () => {
+    const logicAt = once(bundle, 'async function runPlaybackLogic(info, preciseText, options = {}) {', 'logic');
+    const logicEnd = bundle.indexOf('\n}', logicAt);
+    const logic = bundle.slice(logicAt, logicEnd);
+    const extensionName = 'st-immersive-sound';
+    const makeHarness = ({ memory = new Map(), disk = new Map() } = {}) => {
+        const calls = { llm: 0, generation: 0, remembered: [], emitted: [], saved: [] };
+        const window = {};
+        const extension_settings45 = { [extensionName]: { regexTestMode: false, llmTestMode: false } };
+        const toastr = { info() {}, success() {}, error() {} };
+        const floatBallStateManager = { startLoading() {}, stopLoading() {} };
+        const logManager = { add() {}, clear() {} };
+        class CharacterReadingMarker {
+            constructor() {}
+            getCollectedText() { return 'Rendered first greeting.'; }
+            collectCharacterPositions() {}
+            destroy() {}
+        }
+        const llm = async () => {
+            calls.llm++;
+            return 'new-directive';
+        };
+        const run = new Function(
+            'info', 'preciseText', 'options', 'window', 'CharacterReadingMarker', 'cacheKey', 'domMesText',
+            'has', 'get', 'set', 'clear', '_vcRememberDirective', '_vcRestoreDirective', '_vcClearAll',
+            'toastr', 'floatBallStateManager', 'logManager', 'extension_settings45', 'extensionName',
+            'GENERATION_audio', 'mapRawRangesToDom', 'saveMainSfxConfigSession', 'eventSource9',
+            'LLM_EXECUTE', 'console', 'Map',
+            `${logic}\n}\nreturn runPlaybackLogic(info, preciseText, options);`,
+        );
+        const invoke = (raw, options = {}) => run(
+            { container: {}, charInfo: null }, raw, options, window, CharacterReadingMarker, raw, 'Rendered first greeting.',
+            key => memory.has(key), key => memory.get(key), (key, value) => memory.set(key, value), () => memory.clear(),
+            (...args) => { calls.remembered.push(args); disk.set(args[0], args[1]); return Promise.resolve(); },
+            async key => disk.get(key) ?? null, () => { memory.clear(); disk.clear(); },
+            toastr, floatBallStateManager, logManager, extension_settings45, extensionName,
+            async () => { calls.generation++; return { promt: 'new-directive', removedRanges: [], cleanedMessage: 'Rendered first greeting.' }; },
+            () => [], (...args) => calls.saved.push(args), { emit: (...args) => calls.emitted.push(args) },
+            llm, { log() {}, warn() {}, error() {} }, Map,
+        );
+        return { calls, invoke, memory, disk };
+    };
+    const raw = '<details><summary>Long hidden context</summary>secret</details>Opening greeting spoken aloud.';
+    const dom = 'Rendered first greeting.';
+    const directive = 'VOICE: first';
+
+    const cold = makeHarness({ disk: new Map([[raw, directive]]) });
+    await cold.invoke(raw);
+    assert.equal(cold.calls.llm, 0, 'a cold raw-key hit must never call the directive LLM');
+    assert.equal(cold.calls.generation, 1, 'ranges are recalculated locally from the raw message');
+    assert.equal(cold.calls.emitted.length, 1);
+    assert.equal(cold.calls.emitted[0][1].rawMesText, raw);
+    assert.equal(cold.calls.emitted[0][1].mestxt, directive);
+
+    const legacyMemory = makeHarness({ memory: new Map([[dom, directive]]) });
+    await legacyMemory.invoke(raw);
+    assert.equal(legacyMemory.calls.llm, 0, 'an old rendered-text memory hit is reusable');
+    assert.equal(legacyMemory.memory.get(raw), directive);
+    assert.equal(legacyMemory.calls.remembered.length, 1);
+    assert.equal(legacyMemory.calls.remembered[0][0], raw);
+    assert.equal(legacyMemory.calls.remembered[0][1], directive);
+    assert.equal(legacyMemory.calls.remembered[0][2].rawMesText, raw);
+
+    const legacyDisk = makeHarness({ disk: new Map([[dom, directive]]) });
+    await legacyDisk.invoke(raw);
+    assert.equal(legacyDisk.calls.llm, 0, 'an old rendered-text disk hit is reusable after reload');
+    assert.equal(legacyDisk.disk.get(raw), directive, 'the old record is also persisted under the stable key');
+    assert.equal(legacyDisk.memory.get(raw), directive);
+    assert.equal(legacyDisk.calls.emitted.length, 1);
+
+    const changed = makeHarness({ memory: new Map([[raw, directive]]), disk: new Map([[raw, directive]]) });
+    await changed.invoke(`${raw} Edited by the user.`);
+    assert.equal(changed.calls.llm, 1, 'a genuinely changed message must still generate a fresh directive');
 });

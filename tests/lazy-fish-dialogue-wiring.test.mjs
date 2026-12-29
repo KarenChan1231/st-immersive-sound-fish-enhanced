@@ -177,7 +177,7 @@ test('bundle wiring defers only the interactive dialogue Fish branch and leaves 
     assert.match(bundle, /await ensureAudiosAreCached\(musicToCache\);/);
     assert.match(bundle, /if \(finalMusicList\.length > 0 && lazyFishDialogueVoices\.length === 0\) \{\s*setPreparedMusicListCacheEntry/);
     assert.match(bundle, /musicList\.filter\(\(m\) => m && m\.type === "VOICE" && !m\.isNarration && \(m\.url \|\| __isLazyFishVoiceItem\(m\)\)\)/);
-    assert.match(bundle, /if \(lazyFish\) btn\.dataset\.generatedTitle =/);
+    assert.match(bundle, /if \(entry\.generatedTitle\) btn\.dataset\.generatedTitle = entry\.generatedTitle;/);
 });
 
 test('first button click synthesizes the tagged line, then plays it with the original BGM, ambience and local SFX', async () => {

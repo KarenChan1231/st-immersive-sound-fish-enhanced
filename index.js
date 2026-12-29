@@ -43957,6 +43957,12 @@ var ICON_STOP = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" w
 var ICON_LOADING = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-2.5A6.5 6.5 0 1 1 12 5.5V3z"/></svg>';
 var ICON_ERROR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6h2v8h-2V6zm0 10h2v2h-2v-2z"/></svg>';
 var containerControllers = /* @__PURE__ */ new WeakMap();
+var dialogueMountRecords = /* @__PURE__ */ new Map();
+var dialogueRecordByContainer = /* @__PURE__ */ new WeakMap();
+var dialogueRecoveryObserver = null;
+var dialogueRecoveryTimer = null;
+var dialogueRecoveryRunning = false;
+var dialogueNextMountId = 1;
 function ensureDialogueButtonStyles(doc) {
   if (!doc || !doc.head) return;
   if (doc === document) {
@@ -44063,6 +44069,7 @@ var DialoguePlaybackController = class {
     this._playSeq = 0;
     this._watchRafId = 0;
     this._errorTimers = /* @__PURE__ */ new Map();
+    this._buttonVisuals = /* @__PURE__ */ new Map();
     this._pendingVoiceAbortController = null;
   }
   _shouldKeepBackground() {
@@ -44091,6 +44098,10 @@ var DialoguePlaybackController = class {
   }
   registerButton(btnId, btnEl) {
     this._buttons.set(btnId, btnEl);
+    const view = this._buttonVisuals.get(btnId);
+    if (view) {
+      this._setButtonState(btnId, view.state, view.titleText);
+    }
   }
   _abortPendingVoiceLoad() {
     const pending = this._pendingVoiceAbortController;
@@ -44100,6 +44111,7 @@ var DialoguePlaybackController = class {
   _setButtonState(btnId, state2, titleText) {
     const btn = this._buttons.get(btnId);
     if (!btn) return;
+    this._buttonVisuals.set(btnId, { state: state2, titleText });
     const oldTimer = this._errorTimers.get(btnId);
     if (oldTimer) {
       clearTimeout(oldTimer);
@@ -44324,6 +44336,7 @@ var DialoguePlaybackController = class {
     for (const t of this._errorTimers.values()) clearTimeout(t);
     this._errorTimers.clear();
     this._buttons.clear();
+    this._buttonVisuals.clear();
   }
   setSpeed() {
   }
@@ -44348,8 +44361,204 @@ var DialoguePlaybackController = class {
     return null;
   }
 };
+function getDialogueMessageIdentity(mesTextElement) {
+  try {
+    if (!mesTextElement) return null;
+    const mesEl = mesTextElement.closest?.(".mes") || mesTextElement.parentElement?.parentElement;
+    const mesId = Number.parseInt(mesEl?.getAttribute?.("mesid") ?? "", 10);
+    if (!Number.isInteger(mesId) || mesId < 0) return null;
+    const ctx = getContext4?.();
+    const raw = ctx?.chat?.[mesId]?.mes;
+    if (typeof raw !== "string") return null;
+    const chatIdentity = ctx?.chatId ?? ctx?.chatMetadata?.chatId ?? mesEl?.closest?.("#chat")?.getAttribute?.("data-chat-id") ?? "";
+    const participantIdentity = ctx?.groupId ?? ctx?.characterId ?? "";
+    return { mesId, rawMesText: raw, key: JSON.stringify([String(chatIdentity), String(participantIdentity), mesId]) };
+  } catch (_) {
+    return null;
+  }
+}
+function dropDialogueMountRecord(record) {
+  if (!record) return;
+  if (dialogueMountRecords.get(record.identity.key) === record) {
+    dialogueMountRecords.delete(record.identity.key);
+  }
+  if (dialogueRecordByContainer.get(record.mesTextElement) === record) {
+    dialogueRecordByContainer.delete(record.mesTextElement);
+  }
+}
+function releaseDialogueMountRecord(record, stopPlayback = true) {
+  if (!record) return;
+  dropDialogueMountRecord(record);
+  const oldController = record.controller;
+  if (!stopPlayback || !oldController) return;
+  if (window.marker === oldController) {
+    stopAllAudio(oldController);
+    window.marker = null;
+  } else {
+    oldController.destroy();
+  }
+}
+function makeDialogueButtonEntry(controller, voiceItem, index, btnId) {
+  const speakerLabel = voiceItem.speaker ? `\uFF08${voiceItem.speaker}\uFF09` : "";
+  const lazyFish = __isLazyFishVoiceItem(voiceItem) && !voiceItem.url;
+  const generatedTitle = lazyFish ? `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09` : null;
+  const defaultTitle = lazyFish ? `\u70B9\u51FB\u751F\u6210\u5E76\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08Fish \u6309\u9700\u5408\u6210\uFF0C\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09` : generatedTitle || `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
+  return { btnId, index, voiceItem, defaultTitle, generatedTitle };
+}
+function createDialogueButtonElement(doc, controller, entry) {
+  const { btnId, index, voiceItem } = entry;
+  const btn = doc.createElement("button");
+  btn.type = "button";
+  btn.className = BTN_CLASS;
+  btn.dataset.stIsDialogueIdx = String(index);
+  btn.dataset.stIsDialogueBtnId = btnId;
+  const generated = !!(entry.generatedTitle && voiceItem.url);
+  const shownTitle = generated ? entry.generatedTitle : entry.defaultTitle;
+  btn.dataset.defaultTitle = shownTitle;
+  if (entry.generatedTitle) btn.dataset.generatedTitle = entry.generatedTitle;
+  btn.title = shownTitle;
+  btn.setAttribute("aria-label", shownTitle);
+  btn.innerHTML = ICON_PLAY;
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    controller.togglePlayVoice(btnId, voiceItem);
+  });
+  btn.addEventListener("dblclick", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  btn.addEventListener("touchend", (e) => {
+    e.stopPropagation();
+  });
+  return btn;
+}
+function insertDialogueButtonElement(doc, controller, entry, anchor) {
+  const btn = createDialogueButtonElement(doc, controller, entry);
+  try {
+    if (anchor.mode === "after-element") {
+      anchor.el.after(btn);
+    } else {
+      const range = doc.createRange();
+      range.setStart(anchor.node, Math.min(anchor.offset + 1, anchor.node.textContent?.length || 0));
+      range.collapse(true);
+      range.insertNode(btn);
+    }
+    controller.registerButton(entry.btnId, btn);
+    return true;
+  } catch (err) {
+    console.warn("[ST-IS DialogueButtons] \u63D2\u5165\u6309\u94AE\u5931\u8D25:", err);
+    return false;
+  }
+}
+function getCurrentDialogueMountContainer(record) {
+  try {
+    const ctx = getContext4?.();
+    const message = ctx?.chat?.[record.identity.mesId];
+    if (!message || typeof message.mes !== "string" || message.mes !== record.identity.rawMesText) return null;
+    let container = record.mesTextElement;
+    let identity = container?.isConnected ? getDialogueMessageIdentity(container) : null;
+    if (!identity || identity.key !== record.identity.key || identity.rawMesText !== record.identity.rawMesText) {
+      const root = container?.ownerDocument || document;
+      const mesEl = root.querySelector?.(`#chat .mes[mesid="${record.identity.mesId}"]`);
+      const block = Array.from(mesEl?.children || []).find((child) => child.classList?.contains?.("mes_block")) || mesEl;
+      container = block?.querySelector?.(".mes_text") || null;
+      if (!container?.isConnected) return null;
+      identity = getDialogueMessageIdentity(container);
+      if (!identity || identity.key !== record.identity.key || identity.rawMesText !== record.identity.rawMesText) return null;
+    }
+    return container;
+  } catch (_) {
+    return null;
+  }
+}
+function restoreDialogueButtons() {
+  if (dialogueRecoveryRunning) return;
+  dialogueRecoveryRunning = true;
+  try {
+    if (extension_settings43?.[extensionName]?.enable_plugin === false || extension_settings43?.[extensionName]?.enable_plugin === "false") return;
+    for (const record of Array.from(dialogueMountRecords.values())) {
+      if (dialogueMountRecords.get(record.identity.key) !== record) continue;
+      const container = getCurrentDialogueMountContainer(record);
+      if (!container) {
+        releaseDialogueMountRecord(record, true);
+        continue;
+      }
+      const controller = record.controller;
+      const liveButtons = Array.from(container.querySelectorAll?.(`.${BTN_CLASS}`) || []);
+      const allBound = record.entries.every((entry) => {
+        const bound = controller._buttons.get(entry.btnId);
+        return bound && bound.isConnected !== false && liveButtons.includes(bound);
+      });
+      if (allBound && liveButtons.length === record.entries.length) {
+        if (controller.mesTextElement !== container) controller.mesTextElement = container;
+        continue;
+      }
+      const oldContainer = record.mesTextElement;
+      if (dialogueRecordByContainer.get(oldContainer) === record) dialogueRecordByContainer.delete(oldContainer);
+      if (oldContainer !== container && oldContainer?.isConnected) {
+        oldContainer.querySelectorAll?.(`.${BTN_CLASS}`).forEach((btn) => btn.remove());
+      }
+      for (const btn of liveButtons) btn.remove();
+      if (typeof container.normalize === "function") container.normalize();
+      record.mesTextElement = container;
+      controller.mesTextElement = container;
+      if (oldContainer !== container && containerControllers.get(oldContainer) === controller) containerControllers.delete(oldContainer);
+      containerControllers.set(container, controller);
+      dialogueRecordByContainer.set(container, record);
+      const tempMarker = new CharacterReadingMarker(container);
+      tempMarker.collectCharacterPositions();
+      const charPositions = tempMarker.charPositions;
+      tempMarker.destroy();
+      const usedAnchorKeys = /* @__PURE__ */ new Set();
+      let remountedCount = 0;
+      for (const entry of record.entries) {
+        const { start, end } = getItemRange(entry.voiceItem);
+        const anchor = findInsertionAnchor(charPositions, start, end);
+        if (!anchor || usedAnchorKeys.has(anchor.key)) continue;
+        usedAnchorKeys.add(anchor.key);
+        const doc = container.ownerDocument || document;
+        if (insertDialogueButtonElement(doc, controller, entry, anchor)) remountedCount++;
+      }
+      if (remountedCount > 0) {
+        console.info(`[ST-IS DialogueButtons] \u6B63\u6587\u91CD\u7ED8\u540E\u5DF2\u6062\u590D ${remountedCount}/${record.entries.length} \u4E2A\u5BF9\u767D\u6309\u94AE`);
+      }
+    }
+  } catch (err) {
+    console.warn("[ST-IS DialogueButtons] \u6062\u590D\u5BF9\u767D\u6309\u94AE\u5931\u8D25:", err);
+  } finally {
+    dialogueRecoveryRunning = false;
+  }
+}
+function scheduleDialogueButtonRestore() {
+  if (dialogueRecoveryTimer !== null || dialogueRecoveryRunning || dialogueMountRecords.size === 0) return;
+  dialogueRecoveryTimer = setTimeout(() => {
+    dialogueRecoveryTimer = null;
+    restoreDialogueButtons();
+  }, 40);
+}
+function ensureDialogueRecoveryObserver(doc) {
+  if (dialogueRecoveryObserver || !doc?.body) return;
+  const Observer = doc.defaultView?.MutationObserver || globalThis.MutationObserver;
+  if (typeof Observer !== "function") return;
+  dialogueRecoveryObserver = new Observer((mutations) => {
+    if (dialogueRecoveryRunning || dialogueMountRecords.size === 0) return;
+    for (const mutation of mutations) {
+      const targetEl = mutation.target?.nodeType === 1 ? mutation.target : mutation.target?.parentElement;
+      if (targetEl?.closest?.(`.${BTN_CLASS}`)) continue;
+      for (const node of mutation.removedNodes || []) {
+        if (node.nodeType === 1 && (node.classList?.contains?.(BTN_CLASS) || node.querySelector?.(`.${BTN_CLASS}`))) {
+          scheduleDialogueButtonRestore();
+          return;
+        }
+      }
+    }
+  });
+  dialogueRecoveryObserver.observe(doc.body, { childList: true, subtree: true });
+}
 function clearDialogueButtons(mesTextElement) {
   if (!mesTextElement) return;
+  dropDialogueMountRecord(dialogueRecordByContainer.get(mesTextElement));
   const oldController = containerControllers.get(mesTextElement);
   if (oldController) {
     if (window.marker === oldController) {
@@ -44375,6 +44584,17 @@ function mountDialogueButtons(mesTextElement, musicList, options = {}) {
   const doc = mesTextElement.ownerDocument || document;
   ensureDialogueButtonStyles(doc);
   clearDialogueButtons(mesTextElement);
+  const identity = getDialogueMessageIdentity(mesTextElement);
+  if (identity) {
+    const previous = dialogueMountRecords.get(identity.key);
+    if (previous) {
+      if (previous.mesTextElement !== mesTextElement && previous.mesTextElement?.isConnected) {
+        previous.mesTextElement.querySelectorAll?.(`.${BTN_CLASS}`).forEach((btn) => btn.remove());
+        if (typeof previous.mesTextElement.normalize === "function") previous.mesTextElement.normalize();
+      }
+      releaseDialogueMountRecord(previous, true);
+    }
+  }
   const dialogueVoices = musicList.filter((m) => m && m.type === "VOICE" && !m.isNarration && (m.url || __isLazyFishVoiceItem(m))).sort((a, b) => getItemRange(a).end - getItemRange(b).end);
   if (dialogueVoices.length === 0) {
     return { controller: null, mountedCount: 0, totalVoices: 0 };
@@ -44413,49 +44633,23 @@ function mountDialogueButtons(mesTextElement, musicList, options = {}) {
   }
   tasks.sort((a, b) => b.end - a.end);
   let mountedCount = 0;
+  const mountedEntries = [];
   for (const task of tasks) {
     const { voiceItem, anchor, index } = task;
     const btnId = `dlg-${index}-${anchor.mode}`;
-    const btn = doc.createElement("button");
-    btn.type = "button";
-    btn.className = BTN_CLASS;
-    btn.dataset.stIsDialogueIdx = String(index);
-    const speakerLabel = voiceItem.speaker ? `\uFF08${voiceItem.speaker}\uFF09` : "";
-    const lazyFish = __isLazyFishVoiceItem(voiceItem) && !voiceItem.url;
-    const defaultTitle = lazyFish ? `\u70B9\u51FB\u751F\u6210\u5E76\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08Fish \u6309\u9700\u5408\u6210\uFF0C\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09` : `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
-    btn.dataset.defaultTitle = defaultTitle;
-    if (lazyFish) btn.dataset.generatedTitle = `\u64AD\u653E\u8BE5\u53E5\u5BF9\u767D${speakerLabel}\uFF08\u8054\u52A8 BGM/\u73AF\u5883\u97F3/\u97F3\u6548\uFF09`;
-    btn.title = defaultTitle;
-    btn.setAttribute("aria-label", defaultTitle);
-    btn.innerHTML = ICON_PLAY;
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      controller.togglePlayVoice(btnId, voiceItem);
-    });
-    btn.addEventListener("dblclick", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-    btn.addEventListener("touchend", (e) => {
-      e.stopPropagation();
-    });
-    try {
-      if (anchor.mode === "after-element") {
-        anchor.el.after(btn);
-      } else {
-        const range = doc.createRange();
-        range.setStart(anchor.node, Math.min(anchor.offset + 1, anchor.node.textContent?.length || 0));
-        range.collapse(true);
-        range.insertNode(btn);
-      }
-      controller.registerButton(btnId, btn);
+    const entry = makeDialogueButtonEntry(controller, voiceItem, index, btnId);
+    if (insertDialogueButtonElement(doc, controller, entry, anchor)) {
+      mountedEntries.push(entry);
       mountedCount++;
-    } catch (err) {
-      console.warn("[ST-IS DialogueButtons] \u63D2\u5165\u6309\u94AE\u5931\u8D25:", err);
     }
   }
   containerControllers.set(mesTextElement, controller);
+  if (identity && mountedEntries.length > 0) {
+    const record = { id: dialogueNextMountId++, identity, mesTextElement, controller, entries: mountedEntries };
+    dialogueMountRecords.set(identity.key, record);
+    dialogueRecordByContainer.set(mesTextElement, record);
+    ensureDialogueRecoveryObserver(doc);
+  }
   console.log(`[ST-IS DialogueButtons] \u5DF2\u6302\u8F7D ${mountedCount}/${dialogueVoices.length} \u4E2A\u5BF9\u767D\u64AD\u653E\u6309\u94AE`);
   return { controller, mountedCount, totalVoices: dialogueVoices.length };
 }
@@ -44531,11 +44725,11 @@ function getRawMessageTextFromEl(el) {
   try {
     const mesTextEl = findMesTextElement(el);
     if (!mesTextEl) return null;
-    const mesEl = mesTextEl.parentElement?.parentElement;
+    const mesEl = mesTextEl.closest?.(".mes") || mesTextEl.parentElement?.parentElement;
     const mesIdStr = mesEl?.getAttribute?.("mesid");
     if (!mesIdStr) return null;
     const mesId = parseInt(mesIdStr, 10);
-    if (Number.isNaN(mesId) || mesId === 0) return null;
+    if (!Number.isInteger(mesId) || mesId < 0) return null;
     const ctx = getContext4?.();
     const rawText = ctx?.chat?.[mesId]?.mes || "";
     if (!rawText || rawText.length < 100) return null;
@@ -44640,6 +44834,7 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
   } catch (err) {
     console.warn("[st-immersive-sound] \u53D6 DOM \u6587\u672C\u5931\u8D25\uFF0C\u56DE\u9000\u4F7F\u7528\u539F\u59CB\u6587\u672C\uFF1A", err);
   }
+  const cacheLookupKeys = Array.from(new Set([cacheKey, domMesText].filter((key) => typeof key === "string" && key.length > 0)));
   const mapRanges = (rawRanges) => {
     if (!rawRanges || rawRanges.length === 0) return [];
     if (domMesText === preciseText) return rawRanges;
@@ -44655,16 +44850,25 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
     clearRecentSfxCache2();
     toastr.info("\u58F0\u4E34\u5176\u5883\uFF1A\u7F13\u5B58\u5DF2\u6E05\u7A7A\uFF0C\u5C06\u91CD\u65B0\u8BF7\u6C42\u3002");
   }
-  if (!forceLlm && !has(cacheKey)) {
-    const restoredDirective = await _vcRestoreDirective(cacheKey);
-    if (restoredDirective) {
-      set(cacheKey, restoredDirective);
-      console.log("[Cache] Restored audio directives from disk.");
+  let matchedCacheKey = null;
+  if (!forceLlm) {
+    for (const candidateKey of cacheLookupKeys) {
+      if (has(candidateKey)) {
+        matchedCacheKey = candidateKey;
+        break;
+      }
+      const restoredDirective = await _vcRestoreDirective(candidateKey);
+      if (restoredDirective) {
+        set(candidateKey, restoredDirective);
+        matchedCacheKey = candidateKey;
+        console.log("[Cache] Restored audio directives from disk.");
+        break;
+      }
     }
   }
-  if (!forceLlm && has(cacheKey)) {
+  if (!forceLlm && matchedCacheKey) {
     console.log("[Cache] Hit! Loading BGM data from cache.");
-    const cachedPromt = get(cacheKey);
+    const cachedPromt = get(matchedCacheKey);
     console.log("[Cache] Recalculating removed ranges for cached prompt.");
     const { removedRanges: rawRemovedRanges2, cleanedMessage: cleanedMessage2 } = await GENERATION_audio(preciseText);
     const removedRanges2 = mapRanges(rawRemovedRanges2);
@@ -44696,6 +44900,20 @@ async function runPlaybackLogic(info, preciseText, options = {}) {
       removedRanges: removedRanges2,
       mesTextElement: info.container
     });
+    if (matchedCacheKey !== cacheKey) {
+      // Old builds could key the opening greeting by its rendered text. Keep
+      // that replayable directive, then alias it to the stable raw-message key
+      // so later DOM rewrites and reloads reuse it without another LLM call.
+      set(cacheKey, cachedPromt);
+      _vcRememberDirective(cacheKey, cachedPromt, {
+        fullMesText: domMesText,
+        rawMesText: preciseText,
+        cleanedMesText: cleanedMessage2,
+        removedRanges: removedRanges2,
+        updatedAt: Date.now()
+      });
+      console.log("[Cache] Aliased a legacy rendered-text directive to the raw-message cache key.");
+    }
     eventSource9.emit("st-immersive-sound:double-click", {
       mesTextElement: info.container,
       fullMesText: domMesText,
